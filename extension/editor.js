@@ -126,7 +126,7 @@
     function visit(element) {
       const css = doc.defaultView.getComputedStyle(element);
       if (css.display === "none" || css.contentVisibility === "hidden") return;
-      const block = !["inline", "contents", "inline-block"].includes(css.display);
+      const block = !["inline", "contents", "inline-block", "inline-flex", "inline-grid", "inline-table"].includes(css.display);
       if (block || element.localName === "br") boundary();
       for (const node of element.childNodes) {
         if (node.nodeType === Node.ELEMENT_NODE) visit(node);
