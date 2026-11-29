@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.1
+
+- Slow native requests can time out independently. Concurrent edits to the same document receive a busy response. Switching editor tabs invalidates pending replies.
+- Passage replacement recognizes paragraph and line breaks, and editor selection follows focus across nested frames.
+- The Windows installer uses the base Python interpreter and accepts `-RotateKey` for explicit credential rotation. Reload the extension and reinstall the host to pick up both updates.
+- Preview shutdown waits for rendering to finish. CI checks shared dependency pins and exercises the updated installer, bridge, editor and screenshot paths.
+
 ## v0.5.0
 
 **Upgrade the Edge extension and Windows native host together.** Native messages now carry request IDs. Disconnect the editor, extract both ZIP packages, rerun the native host installer with your extension ID, reload the extension, then restart the MCP client and reconnect.
