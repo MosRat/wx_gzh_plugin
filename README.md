@@ -114,3 +114,7 @@ python bridge.py align_credits
 ```
 
 Use `python bridge.py --help` for all browser operations. Device emulation runs in the MCP server, which reuses a headless Edge process and closes each isolated browser context after its screenshot.
+
+### Commit messages
+
+Use Conventional Commits with an imperative subject, for example `fix(bridge): discard expired replies` or `test(editor): cover caption wrapping`. Use `chore(release): prepare vX.Y.Z` for release preparation. Describe incompatible protocol changes in the commit body and the release notes.
