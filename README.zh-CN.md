@@ -1,0 +1,141 @@
+# 微信公众号草稿编辑助手（Edge 扩展与 MCP）
+
+[![CI](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/MosRat/wx_gzh_plugin)](https://github.com/MosRat/wx_gzh_plugin/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Platform: Windows / Edge](https://img.shields.io/badge/Platform-Windows%20%7C%20Edge-0078D4)
+
+[English](README.md) | 简体中文
+
+在 Microsoft Edge 保持微信公众号草稿编辑页打开的同时，让本地 AI Agent 读取、局部修改文章，或按手机/平板视口预览排版效果。扩展直接复用你已登录的编辑会话；保存草稿需要显式调用工具，最终发布仍完全留在微信后台界面中完成。
+
+```text
+AI Agent (MCP 客户端) ──stdio──▶ agent.py ──Windows 命名管道──▶ bridge.py (本机宿主) ──Native Messaging──▶ Edge 扩展 (mp.weixin.qq.com)
+```
+
+## 在 Windows 上安装
+
+运行环境需要 **Windows**、**Microsoft Edge** 以及 `PATH` 中的 **Python 3.10 或更高版本**。如需接入 MCP 客户端，请安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。命令行客户端与本机宿主仅依赖 Python 标准库。
+
+1. 从 [Latest Release](https://github.com/MosRat/wx_gzh_plugin/releases/latest) 下载**两个 ZIP 压缩包**。将 Edge 扩展包解压到固定目录 `extension`，将 MCP 包解压到单独目录 `mcp`。如果是直接克隆本仓库，可直接使用仓库中的 `extension` 目录，并在仓库根目录执行后续命令。
+2. 在 Edge 打开 `edge://extensions`，开启**开发人员模式**，点击**加载解压缩的扩展**，选择包含 `manifest.json` 的目录，并复制 Edge 显示的扩展 ID。
+3. 在包含 `install.ps1` 的目录打开 PowerShell，为当前 Windows 用户注册本机消息宿主：
+
+   ```powershell
+   .\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
+   ```
+
+4. 在 `mp.weixin.qq.com` 打开一篇公众号图文草稿，点击该标签页上的扩展图标。当角标显示 **ON** 后，在同一 PowerShell 窗口验证连接：
+
+   ```powershell
+   python bridge.py status
+   python bridge.py regions
+   ```
+
+   第一条命令返回就绪状态与文章标题；第二条读取标题、作者、摘要、正文及各字段的可写状态。首次修改前请先核对标题。
+
+## 接入 AI Agent
+
+使用 Codex 时，在包含 `agent.py` 的目录执行以下命令，然后开启新的 Codex 会话：
+
+```powershell
+codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
+```
+
+使用其他 stdio MCP 客户端时，将命令设为 `uv` 并配置如下参数（请将示例路径替换为本机绝对路径，并确保 `agent.py.lock`、`bridge.py`、`device_preview.py` 与 `agent.py` 位于同一目录）。首次启动时，`uv` 会自动安装锁定的依赖：
+
+```json
+{
+  "mcpServers": {
+    "wechat-editor": {
+      "command": "uv",
+      "args": ["run", "--locked", "--script", "C:/Tools/wechat-editor/mcp/agent.py"]
+    }
+  }
+}
+```
+
+建议先用一条只读指令测试：
+
+> 读取当前已连接的草稿并告诉我标题。找到最后一条图片图注，看看它在 iPhone 13 竖屏下如何换行。
+
+修改正文时，建议引用精确的原文片段与替换文本，并在保存前让 Agent 回读确认。局部替换要求原文在正文中唯一匹配，有助于保护周边图片与排版结构。
+
+## 工具清单
+
+| 场景 | MCP 工具与说明 |
+| --- | --- |
+| 检查草稿 | `mp_check_status` 返回当前连接标题；`mp_get_regions` 读取结构化字段与可写状态；`mp_get_draft` 额外返回正文 HTML。 |
+| 编辑文本 | `mp_set_field` 修改可写的标题、作者或摘要；`mp_replace_passage` 局部替换唯一匹配文本（支持删为空）；`mp_write_body` 默认追加纯文本，`replace` 模式会替换全文（含图片）。 |
+| 调整支持的模板 | `mp_fit_banner` 调整背景图横幅标题内边距与字距；`mp_fit_caption` 按短语分组排布图注；`mp_align_credits` 对齐图文/排版署名分隔线。 |
+| 检查实时编辑页 | `mp_get_layout` 返回段落框与图片加载统计；`mp_show_passage` 滚动到唯一匹配段落；`mp_visual_verify` 截取当前可见编辑页标签（含侧边栏，需保持该标签页处于前台）。 |
+| 多设备视口预览 | `mp_device_preview` 在独立 Edge 进程中按 `iPhone 13`、`Pixel 7` 或 `iPad Mini` 重排草稿并截图（支持指定段落与横屏）。微信移动端实际字体度量和资源加载可能略有差异。 |
+| 保存草稿 | `mp_save_draft` 点击编辑页“保存草稿”按钮，请在微信界面确认保存结果。 |
+
+## 不通过 Agent 直接使用 CLI
+
+CLI 支持通过 `--file` 传入 UTF-8 文本文件，或通过 `--payload` 传入 JSON 参数。例如追加一段文字、回读并保存：
+
+```powershell
+python bridge.py append --file paragraph.txt
+python bridge.py read
+python bridge.py save
+```
+
+使用 `--payload` 的示例（PowerShell 7.3+ 标准原生传参）：
+
+```powershell
+python bridge.py layout --payload '{"offset":40}'
+python bridge.py replace_passage --payload '{"oldText":"原片段","newText":""}'
+python bridge.py fit_caption --payload '["第一段 ","第二段"]'
+python bridge.py align_credits
+```
+
+执行 `python bridge.py --help` 查看全部浏览器操作命令。设备预览运行在 MCP Server 中，复用单个无头 Edge 进程并在每次截图后关闭独立浏览器上下文。
+
+## 连接管理与升级
+
+- **切换文章**：在新的编辑页标签点击扩展图标即可切换；在已连接标签页再次点击会断开连接。刷新页面后需重新点击连接。
+- **ERR 角标**：鼠标悬停在扩展图标上可查看具体原因。如提示宿主注册错误，请使用 Edge 当前显示的扩展 ID 重新运行 `install.ps1`；如检测到多个编辑区，请先将光标点进文章正文再重新连接。
+- **基础 Python 路径**：在标准虚拟环境中运行 `install.ps1` 时，脚本会记录基础 Python 解释器路径，请保持该基础 Python 安装可用。
+- **密钥轮换**：如怀疑本机认证密钥曾暴露，请先断开扩展连接，执行 `.\install.ps1 -ExtensionId <extension-id> -RotateKey` 后重新连接。常规重装会保留原密钥。
+- **版本升级**：将新版本文件解压覆盖到原目录，在 Edge 中重新加载扩展，重新运行 `install.ps1`，再重启 MCP 会话。保持解压目录不变有助于保留扩展 ID。涉及协议变更的升级说明请参见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 工作原理
+
+MCP Server（`agent.py`）与 CLI 通过带认证的 Windows 命名管道发送请求。Edge 以 Native Messaging 宿主方式拉起 `bridge.py`，并仅允许安装脚本注册的单个扩展 ID 访问。宿主脚本、注册清单与随机认证密钥均保存在当前用户目录 `%LOCALAPPDATA%\WxDraftAgent` 下。
+
+扩展将请求绑定到选中的标签页与文档 ID；`extension/editor.js`、`extension/editor-support.js` 与 `extension/templates.js` 负责定位编辑区域并执行修改；`device_preview.py` 负责隔离视口预览渲染。
+
+## 安全、隐私与免责声明
+
+- **纯本地通信**：Edge、本机宿主与 MCP Server 之间的通信全部停留在本地，使用带随机密钥认证的 Windows 命名管道；安装脚本会将 `%LOCALAPPDATA%\WxDraftAgent` 目录与 `key` 文件的 NTFS 权限收紧为仅当前 Windows 用户可访问。
+- **隔离预览沙箱**：`device_preview.py` 在渲染前会对草稿 HTML 进行净化，启用严格 CSP（`default-src 'none'`），且仅放行 `mmbiz.qpic.cn` 与 `mmbiz.qlogo.cn` 的 HTTPS 图片请求并拦截重定向。
+- **与 AI Agent 的数据边界**：本项目无任何遥测，也不连接作者服务器；但你通过 MCP 工具主动读取的正文、HTML 与截图会发送给你所配置的 MCP 客户端及底层大模型服务商。
+- **超时写入提示**：写入操作若发生超时，编辑页可能已实际完成修改，重试前请先读取当前草稿确认。
+- **非官方声明**：本项目为独立开源工具，与腾讯或微信官方无任何隶属、授权或背书关系。微信公众平台后台 DOM 结构变更可能需要同步更新扩展。
+
+## 开发与贡献
+
+欢迎提交 Issue 和 Pull Request。在 Windows 源码目录中安装锁定依赖并运行完整检查：
+
+```powershell
+$env:UV_DEFAULT_INDEX = 'https://pypi.org/simple'
+uv lock --check --script agent.py
+python tests/check_locks.py
+uv sync --locked
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+node --test tests/worker.test.cjs
+uv run --locked python -m unittest discover -s tests -v
+```
+
+浏览器测试依赖 Microsoft Edge，worker 测试需 Node 22 及以上版本。如果默认 `uv` 缓存目录不可写，可设置 `UV_CACHE_DIR` 指向有权限的用户目录。Windows CI 还会分别在 Windows PowerShell 与 PowerShell 7 下使用临时用户目录和临时注册表子树运行 `./tests/installer.ps1`。更新依赖时请保持 `agent.py` 的 PEP 723 声明与 `pyproject.toml` 一致，并同步更新 `agent.py.lock` 与 `uv.lock`。
+
+### 提交信息规范
+
+请使用 Conventional Commits 规范与祈使句主题，例如 `fix(bridge): discard expired replies` 或 `test(editor): cover caption wrapping`；发版准备使用 `chore(release): prepare vX.Y.Z`。若包含不兼容的协议变更，请在 commit body 和发布说明中明确标注。
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。

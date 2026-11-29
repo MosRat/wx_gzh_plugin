@@ -1,6 +1,7 @@
 [project]
 name = "wechat-draft-editor"
 version = "0.5.1"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = ["mcp>=1.12,<2", "playwright>=1.50,<2"]
 
