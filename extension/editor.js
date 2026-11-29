@@ -31,7 +31,16 @@
       throw Error("已连接的正文区域发生变化，请断开后重新选择正文。");
     }
     if (fields.length > 1) {
-      const focused = fields.filter(el => el.contains(el.ownerDocument.activeElement));
+      const focused = fields.filter(el => {
+        let doc = el.ownerDocument;
+        if (!el.contains(doc.activeElement)) return false;
+        while (doc !== document) {
+          const frame = doc.defaultView.frameElement;
+          if (!frame || frame.ownerDocument.activeElement !== frame) return false;
+          doc = frame.ownerDocument;
+        }
+        return true;
+      });
       if (focused.length !== 1) throw Error(`检测到 ${fields.length} 个编辑区。请点击文章正文，使光标出现在段落中，然后再点击扩展图标。`);
       boundField = focused[0];
       return boundField;
@@ -109,28 +118,41 @@
     const {oldText, newText} = text;
     if (!oldText || typeof oldText !== "string" || typeof newText !== "string") throw Error("需要原段落和替换文本");
     const doc = field.ownerDocument;
-    const walker = doc.createTreeWalker(field, NodeFilter.SHOW_TEXT);
     const nodes = [];
     let raw = "";
-    while (walker.nextNode()) {
-      const probe = doc.createRange();
-      probe.selectNodeContents(walker.currentNode);
-      if (!probe.getClientRects().length || getComputedStyle(walker.currentNode.parentElement).visibility === "hidden") continue;
-      nodes.push({node: walker.currentNode, start: raw.length});
-      raw += walker.currentNode.data;
+    function boundary() {
+      if (raw && !raw.endsWith("\n")) raw += "\n";
     }
+    function visit(element) {
+      const css = doc.defaultView.getComputedStyle(element);
+      if (css.display === "none" || css.contentVisibility === "hidden") return;
+      const block = !["inline", "contents", "inline-block"].includes(css.display);
+      if (block || element.localName === "br") boundary();
+      for (const node of element.childNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) visit(node);
+        else if (node.nodeType === Node.TEXT_NODE && node.length && css.visibility === "visible") {
+          nodes.push({node, start: raw.length});
+          raw += node.data;
+        }
+      }
+      if (block) boundary();
+    }
+    visit(field);
     const {start: index, end} = uniquePassage(raw, oldText);
-    const first = nodes.find(item => item.start + item.node.length > index);
-    const last = nodes.find(item => item.start + item.node.length >= end);
+    const first = nodes.find(item => item.start <= index && item.start + item.node.length > index);
+    const last = nodes.find(item => item.start < end && item.start + item.node.length >= end);
+    if (!first || !last) throw Error("请选择以文字开头和结尾的片段");
     const range = doc.createRange();
     range.setStart(first.node, index - first.start);
     range.setEnd(last.node, end - last.start);
-    if (range.cloneContents().querySelector("img,video,iframe,br")) throw Error("选区含有非文字内容");
+    if (range.cloneContents().querySelector("img,video,iframe,svg,audio,canvas,object,input,[contenteditable=false]")) throw Error("选区含有非文字内容");
     field.focus();
     const sel = doc.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    if (range.toString() !== raw.slice(index, end)) throw Error("选区包含隐藏内容");
+    const selectedText = nodes.filter(item => item.start < end && item.start + item.node.length > index)
+      .map(item => item.node.data.slice(Math.max(0, index - item.start), end - item.start)).join("");
+    if (range.toString() !== selectedText) throw Error("选区包含隐藏内容");
     const before = field.innerText;
     const rendered = uniquePassage(before, oldText);
     const normalize = value => value.replace(/\s+/g, " ").trim();

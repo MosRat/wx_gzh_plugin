@@ -37,6 +37,8 @@ def command(op, text=None):
         if not client.poll(20):
             raise TimeoutError("页面响应超时，请检查草稿再重试")
         reply = json.loads(client.recv_bytes(LIMIT))
+        if not isinstance(reply, dict) or not ({"value", "error"} & reply.keys()):
+            raise RuntimeError("编辑页返回无效响应")
         if "error" in reply:
             raise RuntimeError(reply["error"])
         return reply["value"]
@@ -65,6 +67,7 @@ class EdgeChannel:
     def __init__(self, output):
         self.output = output
         self.lock = threading.Lock()
+        self.write_lock = threading.Lock()
         self.pending = {}
 
     def exchange(self, request, timeout=15):
@@ -76,8 +79,9 @@ class EdgeChannel:
         with self.lock:
             self.pending[request_id] = future
         try:
-            self.output.write(struct.pack("<I", len(data)) + data)
-            self.output.flush()
+            with self.write_lock:
+                self.output.write(struct.pack("<I", len(data)) + data)
+                self.output.flush()
             return future.result(timeout=timeout)
         except ReplyTimeout:
             return {"error": "编辑页响应超时，请读取草稿后再决定是否重试"}
@@ -94,17 +98,32 @@ class EdgeChannel:
 
 
 def serve_clients(listener, channel):
-    while True:
+    slots = threading.BoundedSemaphore(8)
+
+    def handle(client):
         try:
-            with listener.accept() as client:
+            with client:
                 if not client.poll(5):
-                    continue
+                    return
                 try:
                     request = json.loads(client.recv_bytes(LIMIT))
                     response = encode(channel.exchange(request))
                 except (ValueError, BufferError, OSError) as exc:
                     response = encode({"error": str(exc)})
                 client.send_bytes(response)
+        except (EOFError, BufferError, OSError):
+            pass
+        finally:
+            slots.release()
+
+    while True:
+        try:
+            client = listener.accept()
+            if slots.acquire(blocking=False):
+                threading.Thread(target=handle, args=(client,), daemon=True).start()
+            else:
+                with client:
+                    client.send_bytes(encode({"error": "Native host is busy"}))
         except (AuthenticationError, EOFError, BufferError, OSError):
             continue
 
@@ -158,13 +177,29 @@ if __name__ == "__main__":
         args = parser.parse_args()
         try:
             content = args.payload
-            if args.op in {"append", "replace"} or args.op.startswith("set_"):
-                if args.file is None and not isinstance(content, str):
-                    parser.error("写入正文需要 --file")
+            strings = {
+                "append",
+                "replace",
+                "set_title",
+                "set_author",
+                "set_summary",
+                "fit_banner",
+                "show_passage",
+            }
             if args.file is not None:
-                if args.payload is not None:
-                    parser.error("Choose either --file or --payload")
+                if args.op not in strings or args.payload is not None:
+                    parser.error(
+                        "--file requires a text operation and cannot be combined with --payload"
+                    )
                 content = args.file.read_text(encoding="utf-8-sig")
+            if args.op in strings and not isinstance(content, str):
+                parser.error(f"{args.op} requires a string --payload or a UTF-8 --file")
+            if args.op == "replace_passage" and not isinstance(content, dict):
+                parser.error(
+                    "replace_passage requires an object --payload with oldText and newText"
+                )
+            if args.op == "fit_caption" and not isinstance(content, list):
+                parser.error("fit_caption requires an array --payload")
             print(json.dumps(command(args.op, content), ensure_ascii=False))
         except (OSError, RuntimeError, ValueError) as error:
             sys.exit(f"请检查扩展连接和编辑页。{error}")

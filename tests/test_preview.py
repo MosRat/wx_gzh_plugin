@@ -1,8 +1,10 @@
 """Check preview isolation with synthetic markup and request objects."""
 
+import base64
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
+from agent import server
 from device_preview import MOUNT, SHELL, PreviewRenderer, images_only
 
 
@@ -20,6 +22,13 @@ class PreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(browser.contexts, [])
         for jpeg in (first, second):
             self.assertTrue(jpeg.startswith(bytes.fromhex("ffd8")))
+        with patch(
+            "agent.command",
+            return_value={"data": base64.b64encode(first).decode("ascii")},
+        ):
+            content = await server.call_tool("mp_visual_verify", {})
+            self.assertEqual(content[0].mimeType, "image/jpeg")
+            self.assertEqual(base64.b64decode(content[0].data, validate=True), first)
         page = await browser.new_page()
         await page.set_content(SHELL)
         await page.evaluate(
@@ -39,6 +48,9 @@ class PreviewTests(unittest.IsolatedAsyncioTestCase):
             await page.locator("meta[http-equiv]").get_attribute("content"),
         )
         await page.close()
+        await renderer.close()
+        self.assertIsNone(renderer.browser)
+        self.assertIsNone(renderer.pw)
 
     async def test_image_filter_and_redirects(self):
         for url, kind, code, expected in [

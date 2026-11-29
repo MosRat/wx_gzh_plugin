@@ -75,12 +75,15 @@ class PreviewRenderer:
         self.browser = None
 
     async def close(self):
-        try:
-            if self.browser:
-                await self.browser.close()
-        finally:
-            if self.pw:
-                await self.pw.stop()
+        async with self.lock:
+            browser, self.browser = self.browser, None
+            pw, self.pw = self.pw, None
+            try:
+                if browser:
+                    await browser.close()
+            finally:
+                if pw:
+                    await pw.stop()
 
     async def render(self, draft, device, passage, landscape):
         if not isinstance(draft, dict) or not isinstance(draft.get("html"), str):
@@ -96,31 +99,31 @@ class PreviewRenderer:
             if not self.browser or not self.browser.is_connected():
                 self.browser = await self.pw.chromium.launch(channel="msedge")
             context = await self.browser.new_context(**profile, service_workers="block")
-        try:
-            page = await context.new_page()
-            await page.route("**/*", images_only)
-            await page.set_content(SHELL)
-            await page.evaluate(
-                MOUNT, {"title": draft.get("title"), "html": draft["html"]}
-            )
-            await page.evaluate("""() => Promise.race([
-              Promise.allSettled([...document.images].map(img => img.decode())),
-              new Promise(resolve => setTimeout(resolve, 6000))
-            ])""")
-            if passage:
-                matches = page.locator(
-                    "article :is(p,h1,h2,h3,h4,h5,h6):visible"
-                ).filter(has_text=passage)
-                if await matches.count() != 1:
-                    raise ValueError("请提供能唯一匹配可见段落或小标题的文字")
-                await matches.evaluate(
-                    "el => el.scrollIntoView({block:'center',behavior:'instant'})"
+            try:
+                page = await context.new_page()
+                await page.route("**/*", images_only)
+                await page.set_content(SHELL)
+                await page.evaluate(
+                    MOUNT, {"title": draft.get("title"), "html": draft["html"]}
                 )
-            return await page.screenshot(
-                type="jpeg", quality=85, scale="css", animations="disabled"
-            )
-        finally:
-            await context.close()
+                await page.evaluate("""() => Promise.race([
+                  Promise.allSettled([...document.images].map(img => img.decode())),
+                  new Promise(resolve => setTimeout(resolve, 6000))
+                ])""")
+                if passage:
+                    matches = page.locator(
+                        "article :is(p,h1,h2,h3,h4,h5,h6):visible"
+                    ).filter(has_text=passage)
+                    if await matches.count() != 1:
+                        raise ValueError("请提供能唯一匹配可见段落或小标题的文字")
+                    await matches.evaluate(
+                        "el => el.scrollIntoView({block:'center',behavior:'instant'})"
+                    )
+                return await page.screenshot(
+                    type="jpeg", quality=85, scale="css", animations="disabled"
+                )
+            finally:
+                await context.close()
 
 
 @asynccontextmanager

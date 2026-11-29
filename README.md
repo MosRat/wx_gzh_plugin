@@ -77,6 +77,8 @@ Use `python bridge.py --help` for the full command list.
 
 - **Switch articles:** click the extension on the new editor tab. Clicking it again on the connected tab disconnects it. Reconnect after refreshing the page.
 - **ERR badge:** hover over the icon for the reason. For host-registration errors, rerun the installer with the ID currently shown in Edge. If multiple editor regions match, place the caret in the article body and reconnect.
+- The installer records the base Python executable when run inside a standard virtual environment. Keep that base installation available.
+- To replace a potentially exposed key, disconnect the extension, run `./install.ps1 -ExtensionId <extension-id> -RotateKey`, then reconnect. Regular reinstalls preserve the key.
 - **Upgrade:** extract the new files into their existing folders, reload the extension in Edge, rerun the host installer, and restart the MCP session. Keeping the unpacked extension at the same path helps preserve its ID.
 
 ## How it works

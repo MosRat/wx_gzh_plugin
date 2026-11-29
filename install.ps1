@@ -1,6 +1,6 @@
-param([Parameter(Mandatory)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId)
+param([Parameter(Mandatory)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId, [switch]$RotateKey)
 $ErrorActionPreference = "Stop"
-$pythonJson = python -c "import json, sys; sys.exit(1) if sys.version_info < (3,10) else print(json.dumps(sys.executable, ensure_ascii=True))"
+$pythonJson = python -c "import json, sys; sys.exit(1) if sys.version_info < (3,10) else print(json.dumps(sys._base_executable, ensure_ascii=True))"
 if ($LASTEXITCODE -ne 0 -or !$pythonJson) { throw "Python 3.10 or later is required." }
 
 $python = $pythonJson | ConvertFrom-Json
@@ -28,12 +28,23 @@ function Set-PrivateAcl([string]$Path, [bool]$Directory) {
 }
 Set-PrivateAcl $dir $true
 $key = Join-Path $dir key
-if (!(Test-Path -LiteralPath $key)) {
+if ($RotateKey -or !(Test-Path -LiteralPath $key)) {
+    $temporary = Join-Path $dir ([guid]::NewGuid().ToString())
     $bytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-    $stream = [IO.File]::Open($key, "CreateNew", "Write", "None")
-    try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+    try {
+        $rng.GetBytes($bytes)
+        [IO.File]::WriteAllBytes($temporary, $bytes)
+        Set-PrivateAcl $temporary $false
+        if ($RotateKey -and [IO.File]::Exists($key)) {
+            [IO.File]::Replace($temporary, $key, [NullString]::Value)
+        } else {
+            [IO.File]::Move($temporary, $key)
+        }
+    } finally {
+        $rng.Dispose()
+        [IO.File]::Delete($temporary)
+    }
 }
 Set-PrivateAcl $key $false
 

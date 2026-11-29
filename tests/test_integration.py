@@ -36,6 +36,23 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
 
 
 class EditorTests(unittest.TestCase):
+    def test_focused_article_frame(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="msedge")
+            page = browser.new_page()
+            page.set_content(
+                '<iframe id="ueditor_1"></iframe><iframe id="ueditor_2"></iframe>'
+            )
+            for i, frame in enumerate(page.frames[1:]):
+                frame.set_content(f"<body contenteditable>Article {i}</body>")
+            page.frames[2].locator("body").focus()
+            for script in ("editor-support.js", "editor.js"):
+                page.evaluate((ROOT / "extension" / script).read_text("utf-8"))
+            self.assertEqual(
+                page.evaluate("wxDraftCommand({op:'read'})")["text"], "Article 1"
+            )
+            browser.close()
+
     def test_title_focus_does_not_redirect_body_edits(self):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel="msedge")
@@ -75,6 +92,19 @@ class EditorTests(unittest.TestCase):
             call("replace_passage", {"oldText": "Beta", "newText": ""})
             self.assertNotIn("Beta", call("read")["text"])
             field = page.locator("#ueditor_0 .ProseMirror")
+            field.evaluate("(el) => el.innerHTML = '<p>A  remove  B</p>'")
+            call("replace_passage", {"oldText": "remove", "newText": ""})
+            self.assertEqual(call("read")["text"].split(), ["A", "B"])
+            for markup in (
+                "<p>First<br>Second end</p>",
+                "<p>First</p><p>Second end</p>",
+            ):
+                field.evaluate("(el, html) => el.innerHTML = html", markup)
+                call(
+                    "replace_passage", {"oldText": "First Second", "newText": "Merged"}
+                )
+                self.assertEqual(call("read")["text"], "Merged end")
+                self.assertIn("Merged", call("show_passage", "Merged")["text"])
             field.evaluate(
                 """el => el.innerHTML = '<p><b>One</b><i>   two</i><span hidden> secret</span></p>'"""
             )

@@ -97,6 +97,15 @@ class BridgeTests(unittest.TestCase):
                                 bad.recv_bytes()
                             except (EOFError, OSError):
                                 pass
+                    # Leave one Edge request unanswered while a second client completes.
+                    slow = subprocess.Popen(
+                        [*entry, "status"],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        env=env,
+                    )
+                    self.addCleanup(slow.kill)
+                    stalled = read_frame(host.stdout)
                     with subprocess.Popen(
                         [*entry, "layout", "--payload", '{"offset":2}'],
                         stdout=subprocess.PIPE,
@@ -115,6 +124,26 @@ class BridgeTests(unittest.TestCase):
                         host.stdin.flush()
                         out, _ = client.communicate(timeout=5)
                         self.assertEqual(json.loads(out), {"ready": True})
+                    _, err = slow.communicate(timeout=20)
+                    self.assertNotEqual(slow.returncode, 0, err)
+                    host.stdin.write(frame({**stalled, "value": "late"}))
+                    host.stdin.flush()
+                    with subprocess.Popen(
+                        [*entry, "status"], stdout=subprocess.PIPE, env=env
+                    ) as retry:
+                        request = read_frame(host.stdout)
+                        host.stdin.write(
+                            frame(
+                                {
+                                    "requestId": request["requestId"],
+                                    "value": "recovered",
+                                }
+                            )
+                        )
+                        host.stdin.flush()
+                        self.assertEqual(
+                            json.loads(retry.communicate(timeout=5)[0]), "recovered"
+                        )
                     host.stdin.close()
                     self.assertEqual(host.wait(timeout=5), 0)
                 finally:

@@ -1,4 +1,7 @@
 let session;
+const pendingEdits = new Set();
+const editOps = new Set(["append", "replace", "replace_passage", "save", "set_title",
+  "set_author", "set_summary", "fit_banner", "fit_caption", "align_credits"]);
 let clicks = Promise.resolve();
 let nextCaptureAt = 0;
 
@@ -51,11 +54,22 @@ async function capture(connection, target) {
 
 function connect(tabId, documentId) {
   const host = chrome.runtime.connectNative("local.wechat.editor");
-  const connection = {host, tabId, documentId};
-  session = connection;
-  host.onDisconnect.addListener(() => end(connection, chrome.runtime.lastError?.message));
+  session = {host, tabId, documentId};
+  host.onDisconnect.addListener(() => {
+    const reason = chrome.runtime.lastError?.message;
+    if (session?.host === host) end(session, reason);
+  });
   host.onMessage.addListener(async request => {
+    const connection = session;
+    if (connection?.host !== host) return;
     const target = {tabId: connection.tabId, documentIds: [connection.documentId]};
+    const editing = editOps.has(request.op);
+    const documentId = connection.documentId;
+    if (editing && pendingEdits.has(documentId)) {
+      host.postMessage({error: "正文操作尚未结束，请稍后重试", requestId: request.requestId});
+      return;
+    }
+    if (editing) pendingEdits.add(documentId);
     let response;
     try {
       if (request.op === "screenshot") {
@@ -72,7 +86,10 @@ function connect(tabId, documentId) {
         response = reply.result;
       }
     } catch (error) { response = {error: error.message}; }
-    if (session === connection) host.postMessage({...response, requestId: request.requestId});
+    finally { if (editing) pendingEdits.delete(documentId); }
+    if (session?.host !== host) return;
+    if (session !== connection) response = {error: "编辑页已切换，请重新读取草稿"};
+    host.postMessage({...response, requestId: request.requestId});
   });
 }
 
@@ -82,13 +99,12 @@ async function selectTab(tab) {
       disconnect();
       return;
     }
-    if (!tab.url?.startsWith("https://mp.weixin.qq.com/")) throw Error("请打开公众号编辑页");
+    if (!URL.canParse(tab.url) || new URL(tab.url).origin !== "https://mp.weixin.qq.com") throw Error("请打开公众号编辑页");
     const [target] = await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["editor-support.js", "templates.js", "editor.js"]});
     if (!target.result?.ready) throw Error(target.result?.error || "无法检查编辑页");
     if (session) {
       const previousTab = session.tabId;
-      session.tabId = tab.id;
-      session.documentId = target.documentId;
+      session = {host: session.host, tabId: tab.id, documentId: target.documentId};
       await indicator(previousTab, "", "连接公众号编辑页");
     } else {
       connect(tab.id, target.documentId);
