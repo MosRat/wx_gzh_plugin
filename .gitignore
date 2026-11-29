@@ -1,0 +1,26 @@
+# Local editor exports, screenshots and scratch automation
+/ref.html
+*.html
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.log
+*.local.*
+/local/
+/artifacts/
+/scratch/
+/tests/local/
+.env
+.env.*
+*.pem
+*.key
+/key
+/host.json
+/host.cmd
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.vscode/
+.idea/
