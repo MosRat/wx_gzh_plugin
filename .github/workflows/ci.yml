@@ -18,12 +18,16 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
-      - run: python -m pip install uv==0.12.21 ruff==0.17.6
-      - run: uv export --locked --script agent.py -o "$env:RUNNER_TEMP/requirements.txt"
-      - run: python -m pip install --require-hashes -r "$env:RUNNER_TEMP/requirements.txt"
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: node --check extension/worker.js
-      - run: node --check extension/editor.js
+      - run: python -m pip install uv==0.12.21
+      - run: uv lock --check --script agent.py
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: Get-ChildItem extension/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+      - run: node --test tests/worker.test.cjs
       - run: python -m json.tool extension/manifest.json
-      - run: python -m unittest discover -s tests -v
+      - run: ./tests/installer.ps1
+        shell: powershell
+      - run: ./tests/installer.ps1
+        shell: pwsh
+      - run: uv run --locked python -m unittest discover -s tests -v

@@ -1,5 +1,6 @@
-"""Protocol checks use a disposable Windows profile and synthetic messages."""
+"""Native protocol tests use synthetic messages and a disposable Windows key."""
 
+import io
 import json
 import os
 import secrets
@@ -9,18 +10,62 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from multiprocessing.connection import Client
 from pathlib import Path
+
+from bridge import LIMIT, EdgeChannel, read_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def frame(value):
+    data = json.dumps(value).encode()
+    return struct.pack("<I", len(data)) + data
+
+
+class SmallReads(io.BytesIO):
+    def read(self, size):
+        return super().read(min(2, size))
+
+
+class FrameTests(unittest.TestCase):
+    def test_fragmentation_and_truncation(self):
+        packet = frame({"value": "demo"})
+        self.assertEqual(read_frame(SmallReads(packet)), {"value": "demo"})
+        for cut in (0, 2, len(packet) - 1):
+            with self.subTest(cut=cut), self.assertRaises(EOFError):
+                read_frame(SmallReads(packet[:cut]))
+        with self.assertRaises(ValueError):
+            read_frame(io.BytesIO(struct.pack("<I", 16_000_001)))
+
+    def test_late_reply_cannot_complete_next_call(self):
+        output = io.BytesIO()
+        channel = EdgeChannel(output)
+        self.assertIn("error", channel.exchange({"op": "first"}, timeout=0))
+        reader = io.BytesIO(output.getvalue())
+        first = read_frame(reader)
+        with ThreadPoolExecutor(1) as pool:
+            next_call = pool.submit(channel.exchange, {"op": "second"}, 3)
+            for _ in range(100):
+                if len(output.getvalue()) > reader.tell():
+                    break
+                time.sleep(0.01)
+            second = read_frame(io.BytesIO(output.getvalue()[reader.tell() :]))
+            channel.receive({**first, "value": "stale"})
+            self.assertFalse(next_call.done())
+            channel.receive({**second, "value": "current"})
+            self.assertEqual(next_call.result()["value"], "current")
+
+
 @unittest.skipUnless(os.name == "nt", "Windows native host")
 class BridgeTests(unittest.TestCase):
-    def test_cli_and_native_host_round_trip(self):
+    def test_bad_client_then_cli_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
+            key = secrets.token_bytes(32)
             profile = Path(directory) / "WxDraftAgent"
             profile.mkdir()
-            (profile / "key").write_bytes(secrets.token_bytes(32))
+            (profile / "key").write_bytes(key)
             env = {**os.environ, "LOCALAPPDATA": directory}
             entry = [sys.executable, str(ROOT / "bridge.py")]
             with subprocess.Popen(
@@ -30,20 +75,47 @@ class BridgeTests(unittest.TestCase):
                 env=env,
             ) as host:
                 try:
-                    # Queue a synthetic Edge response before starting the CLI client.
-                    data = b'{"value":{"ready":true}}'
-                    host.stdin.write(struct.pack("<I", len(data)) + data)
-                    host.stdin.flush()
-                    for _ in range(30):
-                        client = subprocess.run(
-                            [*entry, "status"], capture_output=True, env=env, timeout=10
-                        )
-                        if client.returncode == 0:
+                    for _ in range(100):
+                        try:
+                            bad = Client(
+                                r"\\.\pipe\wx-draft-" + key[:12].hex(),
+                                family="AF_PIPE",
+                                authkey=key,
+                            )
                             break
-                        time.sleep(0.1)
-                    self.assertEqual(client.returncode, 0, client.stderr)
-                    self.assertEqual(json.loads(client.stdout), {"ready": True})
-                    (size,) = struct.unpack("<I", host.stdout.read(4))
-                    self.assertEqual(json.loads(host.stdout.read(size))["op"], "status")
+                        except FileNotFoundError:
+                            time.sleep(0.05)
+                    else:
+                        self.fail("host did not start")
+                    with bad:
+                        try:
+                            bad.send_bytes(b"x" * (LIMIT + 1))
+                        except BrokenPipeError:
+                            pass
+                        if bad.poll(2):
+                            try:
+                                bad.recv_bytes()
+                            except (EOFError, OSError):
+                                pass
+                    with subprocess.Popen(
+                        [*entry, "layout", "--payload", '{"offset":2}'],
+                        stdout=subprocess.PIPE,
+                        env=env,
+                    ) as client:
+                        request = read_frame(host.stdout)
+                        self.assertEqual(request["text"], {"offset": 2})
+                        host.stdin.write(
+                            frame(
+                                {
+                                    "requestId": request["requestId"],
+                                    "value": {"ready": True},
+                                }
+                            )
+                        )
+                        host.stdin.flush()
+                        out, _ = client.communicate(timeout=5)
+                        self.assertEqual(json.loads(out), {"ready": True})
+                    host.stdin.close()
+                    self.assertEqual(host.wait(timeout=5), 0)
                 finally:
                     host.kill()

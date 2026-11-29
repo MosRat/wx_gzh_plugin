@@ -1,7 +1,10 @@
 """Render a read-only copy of the article in a separate Edge device viewport."""
 
+import asyncio
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import async_playwright
 
 SHELL = """<!doctype html><meta charset=utf-8>
@@ -23,7 +26,7 @@ MOUNT = """draft => {
       continue;
     }
     if (!allowed.has(el.localName)) {
-      if (['script','style','iframe','template','object','svg'].includes(el.localName)) el.remove();
+      if (['script','style','iframe','template','object'].includes(el.localName)) el.remove();
       else el.replaceWith(...el.childNodes);
       continue;
     }
@@ -39,28 +42,62 @@ MOUNT = """draft => {
 }"""
 
 
-async def render_device(draft, device, passage, landscape):
-    async with async_playwright() as pw:
-        name = device + (" landscape" if landscape else "")
-        if name not in pw.devices:
-            raise ValueError(f"没有此设备预设：{name}")
-        profile = dict(pw.devices[name])
-        profile.pop("default_browser_type", None)
-        browser = await pw.chromium.launch(channel="msedge")
+async def images_only(route):
+    url = urlsplit(route.request.url)
+    if (
+        route.request.resource_type != "image"
+        or url.scheme != "https"
+        or url.hostname not in {"mmbiz.qpic.cn", "mmbiz.qlogo.cn"}
+    ):
+        await route.abort()
+        return
+    # Route redirects are not re-intercepted by Playwright.
+    try:
+        response = await route.fetch(max_redirects=0, timeout=5000)
+    except PlaywrightError:
+        await route.abort()
+        return
+    try:
+        if 300 <= response.status < 400:
+            await route.abort()
+        else:
+            await route.fulfill(response=response)
+    finally:
+        await response.dispose()
+
+
+class PreviewRenderer:
+    """Share one browser process; each call owns a fresh, disposable context."""
+
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.pw = None
+        self.browser = None
+
+    async def close(self):
         try:
-            page = await browser.new_page(**profile, service_workers="block")
+            if self.browser:
+                await self.browser.close()
+        finally:
+            if self.pw:
+                await self.pw.stop()
 
-            async def images_only(route):
-                url = urlsplit(route.request.url)
-                if (
-                    route.request.resource_type == "image"
-                    and url.scheme == "https"
-                    and url.hostname in {"mmbiz.qpic.cn", "mmbiz.qlogo.cn"}
-                ):
-                    await route.continue_()
-                else:
-                    await route.abort()
-
+    async def render(self, draft, device, passage, landscape):
+        if not isinstance(draft, dict) or not isinstance(draft.get("html"), str):
+            raise ValueError("草稿缺少 HTML 正文")
+        async with self.lock:
+            if not self.pw:
+                self.pw = await async_playwright().start()
+            name = device + (" landscape" if landscape else "")
+            if name not in self.pw.devices:
+                raise ValueError(f"没有此设备预设：{name}")
+            profile = dict(self.pw.devices[name])
+            profile.pop("default_browser_type", None)
+            if not self.browser or not self.browser.is_connected():
+                self.browser = await self.pw.chromium.launch(channel="msedge")
+            context = await self.browser.new_context(**profile, service_workers="block")
+        try:
+            page = await context.new_page()
             await page.route("**/*", images_only)
             await page.set_content(SHELL)
             await page.evaluate(
@@ -83,4 +120,13 @@ async def render_device(draft, device, passage, landscape):
                 type="jpeg", quality=85, scale="css", animations="disabled"
             )
         finally:
-            await browser.close()
+            await context.close()
+
+
+@asynccontextmanager
+async def preview_lifespan(server):
+    renderer = PreviewRenderer()
+    try:
+        yield renderer
+    finally:
+        await renderer.close()

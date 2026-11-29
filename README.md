@@ -86,3 +86,31 @@ The MCP server (`agent.py`) and CLI send requests through an authenticated Windo
 The extension binds requests to the selected tab and document. `extension/editor.js` locates the article fields and applies supported edits. `device_preview.py` handles alternative viewport rendering. The agent receives any text and images it requests, subject to the data handling settings of the MCP client you use.
 
 Windows CI checks Python style, JavaScript syntax, the extension manifest, native-host framing, MCP tool discovery and editor region selection. Tests run against a disposable key and synthetic editor content. Release tags follow the extension version, and the runtime dependencies are locked in `agent.py.lock`.
+
+## Development and protocol upgrades
+
+From a source checkout, install the locked runtime and development dependencies:
+
+```powershell
+$env:UV_DEFAULT_INDEX = 'https://pypi.org/simple'
+uv sync --locked
+uv run --locked python -m unittest discover -s tests -v
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+node --test tests/worker.test.cjs
+```
+
+The browser tests require Edge. For the worker tests, use Node 22 or later. If the default uv cache is inaccessible, set `UV_CACHE_DIR` to a writable user directory. CI also runs the installer under Windows PowerShell and PowerShell 7 with a temporary profile and registry subtree. Keep the PEP 723 runtime requirements and the project dependencies in sync when updating their lockfiles.
+
+Version 0.5 adds request IDs to native messages. Upgrade the native host and extension together. Disconnect the tab, rerun the installer, reload the extension in Edge, restart the MCP client, and reconnect. After a timeout, read the current draft before retrying a write because the editor might already have completed it. The installer restricts the permissions on the host directory and authentication key to the installing Windows user.
+
+The CLI accepts a JSON argument via `--payload`. Examples for PowerShell 7.3+ with standard native argument passing:
+
+```powershell
+python bridge.py layout --payload '{"offset":40}'
+python bridge.py replace_passage --payload '{"oldText":"Original phrase","newText":""}'
+python bridge.py fit_caption --payload '["First phrase ","second phrase"]'
+python bridge.py align_credits
+```
+
+Use `python bridge.py --help` for all browser operations. Device emulation runs in the MCP server, which reuses a headless Edge process and closes each isolated browser context after its screenshot.

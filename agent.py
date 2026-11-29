@@ -4,16 +4,15 @@
 # ///
 from asyncio import to_thread
 from base64 import b64decode
-from time import sleep
 from typing import Literal
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.utilities.types import Image
 
 from bridge import command
-from device_preview import render_device
+from device_preview import preview_lifespan
 
-server = FastMCP("wechat-editor")
+server = FastMCP("wechat-editor", lifespan=preview_lifespan)
 
 
 @server.tool()
@@ -61,8 +60,6 @@ def mp_show_passage(text: str) -> dict:
 @server.tool()
 def mp_visual_verify() -> Image:
     """返回已连接编辑页的当前可见画面（JPEG）。请在对应窗口显示该标签页。"""
-    # Allow Edge to composite the new viewport after scrolling.
-    sleep(0.6)
     return Image(
         data=b64decode(command("screenshot")["data"], validate=True), format="jpeg"
     )
@@ -70,13 +67,16 @@ def mp_visual_verify() -> Image:
 
 @server.tool()
 async def mp_device_preview(
+    ctx: Context,
     device: Literal["iPhone 13", "Pixel 7", "iPad Mini"] = "iPhone 13",
     passage: str = "",
     landscape: bool = False,
 ) -> Image:
     """按设备视口在独立 Edge 中重排草稿正文并返回 JPEG。可指定唯一段落和横屏。"""
     draft = await to_thread(command, "read")
-    data = await render_device(draft, device, passage, landscape)
+    data = await ctx.request_context.lifespan_context.render(
+        draft, device, passage, landscape
+    )
     return Image(data=data, format="jpeg")
 
 

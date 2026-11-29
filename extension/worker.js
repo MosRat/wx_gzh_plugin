@@ -1,5 +1,6 @@
 let session;
 let clicks = Promise.resolve();
+let nextCaptureAt = 0;
 
 function indicator(tabId, text, title) {
   return Promise.all([
@@ -29,12 +30,23 @@ async function capture(connection, target) {
         connection.documentId !== target.documentIds[0]) throw Error("请先显示已连接的公众号编辑页");
     await chrome.scripting.executeScript({target, func: () => true});
   }
-  await checkTarget();
-  const url = await chrome.tabs.captureVisibleTab(windowId, {format: "jpeg", quality: 75});
-  await checkTarget();
-  const data = url.slice(url.indexOf(",") + 1);
-  if (data.length > 940000) throw Error("截图超过本机消息限制，请缩小浏览器窗口");
-  return {data};
+  await chrome.scripting.executeScript({target, func: () => new Promise(resolve => {
+    const timeout = setTimeout(resolve, 800);
+    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timeout); resolve(); }));
+  })});
+  for (const quality of [75, 45, 20]) {
+    // Reserve slots across requests as Chromium limits captures per extension.
+    const now = Date.now();
+    const slot = Math.max(nextCaptureAt, now);
+    nextCaptureAt = slot + 550;
+    if (slot > now) await new Promise(resolve => setTimeout(resolve, slot - now));
+    await checkTarget();
+    const url = await chrome.tabs.captureVisibleTab(windowId, {format: "jpeg", quality});
+    await checkTarget();
+    const data = url.slice(url.indexOf(",") + 1);
+    if (data.length <= 940000) return {data};
+  }
+  throw Error("截图超过本机消息限制，请缩小浏览器窗口");
 }
 
 function connect(tabId, documentId) {
@@ -60,7 +72,7 @@ function connect(tabId, documentId) {
         response = reply.result;
       }
     } catch (error) { response = {error: error.message}; }
-    if (session === connection) host.postMessage(response);
+    if (session === connection) host.postMessage({...response, requestId: request.requestId});
   });
 }
 
@@ -70,8 +82,8 @@ async function selectTab(tab) {
       disconnect();
       return;
     }
-    if (new URL(tab.url).origin !== "https://mp.weixin.qq.com") throw Error("请打开公众号编辑页");
-    const [target] = await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["editor.js"]});
+    if (!tab.url?.startsWith("https://mp.weixin.qq.com/")) throw Error("请打开公众号编辑页");
+    const [target] = await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ["editor-support.js", "templates.js", "editor.js"]});
     if (!target.result?.ready) throw Error(target.result?.error || "无法检查编辑页");
     if (session) {
       const previousTab = session.tabId;

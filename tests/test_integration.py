@@ -49,6 +49,8 @@ class EditorTests(unittest.TestCase):
                 </div></div>
             """)
             page.locator("#js_title_main .ProseMirror").focus()
+            for script in ["editor-support.js", "templates.js"]:
+                page.evaluate((ROOT / "extension" / script).read_text("utf-8"))
             self.assertTrue(
                 page.evaluate((ROOT / "extension/editor.js").read_text("utf-8"))[
                     "ready"
@@ -60,4 +62,34 @@ class EditorTests(unittest.TestCase):
             fields = page.evaluate("wxDraftCommand({op:'regions'})")["fields"]
             self.assertEqual(fields["body"]["text"], "Updated body")
             self.assertEqual(fields["title"]["value"], "Title")
+
+            def call(op, text=None):
+                return page.evaluate(
+                    "arg => wxDraftCommand(arg)", {"op": op, "text": text}
+                )
+
+            self.assertEqual(call("set_title", "New title")["value"], "New title")
+            call("replace", "Alpha")
+            call("append", "Beta")
+            self.assertIn("Beta", call("read")["text"])
+            call("replace_passage", {"oldText": "Beta", "newText": ""})
+            self.assertNotIn("Beta", call("read")["text"])
+            field = page.locator("#ueditor_0 .ProseMirror")
+            field.evaluate(
+                """el => el.innerHTML = '<p><b>One</b><i>   two</i><span hidden> secret</span></p>'"""
+            )
+            call("replace_passage", {"oldText": "One two", "newText": "New"})
+            self.assertEqual(call("read")["text"], "New")
+            field.evaluate(
+                """el => el.innerHTML = '<section><p>图文丨A</p><p>排版丨B</p></section><section style="background-image:linear-gradient(red,red),url(data:,)"><p>Heading</p></section><section style="display: flex"><section></section><section><img src="data:,"></section><section><p>Test caption</p></section><section><img src="data:,"></section><section></section></section>'"""
+            )
+            self.assertTrue(call("align_credits")["aligned"])
+            self.assertTrue(call("fit_banner", "Heading")["verified"])
+            self.assertTrue(call("fit_caption", ["Test ", "caption"])["verified"])
+            self.assertGreater(call("layout")["blockCount"], 2)
+            page.evaluate(
+                """() => {const b=document.createElement('button');b.textContent='保存草稿';b.onclick=()=>document.body.dataset.saved='yes';document.body.append(b)}"""
+            )
+            self.assertTrue(call("save")["clicked"])
+            self.assertEqual(page.locator("body").get_attribute("data-saved"), "yes")
             browser.close()
