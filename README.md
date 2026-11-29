@@ -1,44 +1,88 @@
-# 公众号草稿编辑助手
+# WeChat Draft Editor for Edge and MCP
 
-在 Windows 上将已登录的 Edge 公众号图文编辑器连接到本地 MCP Agent。点击扩展图标选择草稿后，Agent 可以读取文章、局部改稿、检查排版和保存草稿。发表由用户在公众号页面操作。
+Edit a WeChat Official Account article from a local AI agent while keeping the draft open in Microsoft Edge. Click the extension on the article you want to work on, then ask your agent to read a section, replace a paragraph, or check how a caption wraps on a phone. The extension uses your existing editor session. Saving a draft is an explicit tool call; publication stays in the WeChat interface.
 
-## 安装
+## Install on Windows
 
-需要 Microsoft Edge、Python 3.10+ 和 uv。Python CLI 和本机宿主仅使用标准库。
+You need Microsoft Edge and Python 3.10 or newer on your PATH. Install uv if you plan to connect an MCP client. The command-line client and native host use only the Python standard library.
 
-1. 在 `edge://extensions` 开启开发人员模式，加载本仓库的 `extension` 目录，复制实际显示的扩展 ID。
-2. 在项目目录的 PowerShell 运行以下命令。安装器为当前用户注册 Native Messaging 宿主，并在 `%LOCALAPPDATA%\WxDraftAgent` 生成管道认证密钥。
-
-   ```powershell
-   .\install.ps1 -ExtensionId '替换为实际扩展ID'
-   ```
-
-3. 在已登录的公众号后台打开图文编辑页，点击扩展图标。显示 ON 后，运行 `python bridge.py status` 和 `python bridge.py read` 核对文章。切换草稿时在新页点击图标；刷新页面后重新连接。
-4. 在项目目录注册 Codex MCP。其他 stdio MCP 客户端使用相同的命令和参数，脚本路径填写绝对路径。
+1. Download **both ZIP files** from the [latest release](https://github.com/MosRat/wx_gzh_plugin/releases/latest). Extract the Edge ZIP into a permanent folder named `extension` and the MCP ZIP into a separate folder named `mcp`. If you cloned the repository instead, use its `extension` directory and run the following commands from the repository root.
+2. Open `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select the extracted folder containing `manifest.json`. Copy the extension ID that Edge displays.
+3. Open PowerShell in the folder containing `install.ps1` and register the native host for your Windows user:
 
    ```powershell
-   codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
+   .\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
    ```
 
-重新启动 MCP 会话即可发现工具。更新宿主后重新运行安装器；更新扩展后在 Edge 扩展管理页重新加载。
+4. Open an article in the WeChat Official Account editor at `mp.weixin.qq.com`. Click the extension icon on that tab. When its badge reads **ON**, verify the connection in the same PowerShell window:
 
-## Agent 接口
+   ```powershell
+   python bridge.py status
+   python bridge.py regions
+   ```
 
-| 用途 | MCP 工具 |
+   The first command reports readiness and the article title. The second reads the title, author, summary and body, including which fields are writable. Check the title before making your first edit.
+
+## Connect an AI agent
+
+For Codex, run this from the folder containing `agent.py`, then start a new Codex session:
+
+```powershell
+codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
+```
+
+For another stdio MCP client, set the command to `uv` and pass the arguments shown below. Replace the example script path with its absolute path on your machine. Keep `agent.py.lock`, `bridge.py`, and `device_preview.py` beside the script. On first launch, uv installs the locked dependencies.
+
+```json
+{
+  "mcpServers": {
+    "wechat-editor": {
+      "command": "uv",
+      "args": ["run", "--locked", "--script", "C:/Tools/wechat-editor/mcp/agent.py"]
+    }
+  }
+}
+```
+
+Try this read-only request first:
+
+> Read the connected draft and tell me its title. Find the last photo caption and show me how it wraps on an iPhone 13 in portrait orientation.
+
+For an edit, quote the exact passage and its replacement. Ask the agent to read the edited paragraph back before saving. Local passage replacement requires a unique match, which helps preserve surrounding images and formatting.
+
+## Tools
+
+| Task | MCP tools and behavior |
 | --- | --- |
-| 探活、读取文章 HTML、读取结构化字段和可写状态 | `mp_check_status`、`mp_get_draft`、`mp_get_regions` |
-| 修改标题、作者或摘要，追加或替换正文，替换唯一匹配的原文 | `mp_set_field`、`mp_write_body`、`mp_replace_passage` |
-| 对受支持的横幅、图注和署名模板调整排版 | `mp_fit_banner`、`mp_fit_caption`、`mp_align_credits` |
-| 读取布局、定位段落、获取编辑页当前视口 JPEG | `mp_get_layout`、`mp_show_passage`、`mp_visual_verify` |
-| 在独立 Edge 进程中按手机或平板视口重排文章副本 | `mp_device_preview` |
-| 点击编辑页的保存草稿按钮 | `mp_save_draft` |
+| Inspect the draft | `mp_check_status` reports the connected title. `mp_get_regions` reads structured fields and their write status. `mp_get_draft` also returns body HTML. |
+| Edit text | `mp_set_field` edits a writable title, author or summary. `mp_replace_passage` replaces a unique passage. `mp_write_body` appends plain text by default; its `replace` mode replaces the entire body, including images. |
+| Adjust supported templates | `mp_fit_banner` adjusts heading padding and spacing. `mp_fit_caption` groups caption text by phrase. `mp_align_credits` aligns the writing and layout credit separators. |
+| Inspect the live editor | `mp_get_layout` returns paragraph bounds and image statistics. `mp_show_passage` scrolls to a unique passage. `mp_visual_verify` returns a JPEG of the visible editor tab, including its sidebars. Keep the tab selected for capture. |
+| Preview the article at another size | `mp_device_preview` renders a copy of the draft in a separate Edge process. Choose `iPhone 13`, `Pixel 7`, or `iPad Mini`, with optional passage and landscape arguments. WeChat's mobile client can differ in font metrics and asset loading. |
+| Save | `mp_save_draft` clicks the editor's save-draft button. Check the saved status in WeChat to confirm persistence. |
 
-正文默认追加，整篇替换会覆盖旧正文与配图。保存工具返回按钮点击结果，后台保存状态以编辑页提示为准。桌面截图需要目标标签页处于选中状态；设备预览支持 iPhone 13、Pixel 7 和 iPad Mini 的横屏与竖屏，微信真机上的字体和素材加载可能不同。
+## Use the CLI without an agent
 
-## 代码与验证
+The CLI accepts UTF-8 text files. For example, to append a paragraph, read it back, and then save:
 
-`agent.py` 提供 stdio MCP；`bridge.py` 连接带密钥认证的 Windows 命名管道，并实现浏览器 Native Messaging 帧协议；`extension/worker.js` 绑定标签页和文档；`extension/editor.js` 适配编辑器 DOM；`device_preview.py` 渲染设备预览。命令行选项见 `python bridge.py --help`。
+```powershell
+python bridge.py append --file paragraph.txt
+python bridge.py read
+python bridge.py save
+```
 
-CI 在 Windows 上检查 Python 格式与静态规则、JavaScript 语法和扩展清单，并通过临时密钥、合成页面测试本机协议、MCP 工具发现和编辑区定位。真实草稿、登录态、截图及本地联调文件保留在工作区外或 Git 忽略范围内。
+Use `python bridge.py --help` for the full command list.
 
-发布版本使用 `vX.Y.Z` Git 标签，与 `extension/manifest.json` 的版本一致。Python 运行依赖来自 PEP 723 脚本声明及 `agent.py.lock`；修改依赖后运行 `uv lock --script agent.py --default-index https://pypi.org/simple`。
+## Connection and upgrades
+
+- **Switch articles:** click the extension on the new editor tab. Clicking it again on the connected tab disconnects it. Reconnect after refreshing the page.
+- **ERR badge:** hover over the icon for the reason. For host-registration errors, rerun the installer with the ID currently shown in Edge. If multiple editor regions match, place the caret in the article body and reconnect.
+- **Upgrade:** extract the new files into their existing folders, reload the extension in Edge, rerun the host installer, and restart the MCP session. Keeping the unpacked extension at the same path helps preserve its ID.
+
+## How it works
+
+The MCP server (`agent.py`) and CLI send requests through an authenticated Windows named pipe. Edge launches `bridge.py` as a Native Messaging host and restricts access to the extension ID registered by the installer. The host registration and generated key live under the current Windows user; the host files and key are stored in `%LOCALAPPDATA%\WxDraftAgent`.
+
+The extension binds requests to the selected tab and document. `extension/editor.js` locates the article fields and applies supported edits. `device_preview.py` handles alternative viewport rendering. The agent receives any text and images it requests, subject to the data handling settings of the MCP client you use.
+
+Windows CI checks Python style, JavaScript syntax, the extension manifest, native-host framing, MCP tool discovery and editor region selection. Tests run against a disposable key and synthetic editor content. Release tags follow the extension version, and the runtime dependencies are locked in `agent.py.lock`.

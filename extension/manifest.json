@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "公众号草稿编辑助手",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "点击工具栏图标，连接或断开当前公众号图文编辑页。",
   "permissions": ["activeTab", "scripting", "nativeMessaging"],
   "background": {"service_worker": "worker.js"},
