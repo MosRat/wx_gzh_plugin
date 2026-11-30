@@ -1,6 +1,7 @@
 # WeChat Draft Editor for Edge and MCP
 
 [![CI](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/wechat-draft-editor)](https://pypi.org/project/wechat-draft-editor/)
 [![Release](https://img.shields.io/github/v/release/MosRat/wx_gzh_plugin)](https://github.com/MosRat/wx_gzh_plugin/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/MosRat/wx_gzh_plugin/blob/main/LICENSE)
 ![Platform: Windows / Edge](https://img.shields.io/badge/Platform-Windows%20%7C%20Edge-0078D4)
@@ -17,26 +18,13 @@ AI Agent (MCP Client) ──stdio──▶ agent.py ──Windows Named Pipe─�
 
 You need **Windows**, **Microsoft Edge**, and **Python 3.10 or newer** on your `PATH`. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if you plan to connect an MCP client. The command-line client and native host use only the Python standard library.
 
-1. Download **both ZIP files** from the [latest release](https://github.com/MosRat/wx_gzh_plugin/releases/latest). Extract the Edge ZIP into a permanent folder named `extension` and the MCP ZIP into a separate folder named `mcp`. If you cloned the repository instead, use its `extension` directory and run the following commands from the repository root.
-2. Open `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select the extracted folder containing `manifest.json`. Copy the extension ID that Edge displays.
-3. Open PowerShell in the folder containing `install.ps1` and register the native host for your Windows user:
+Download the Edge ZIP from the [latest GitHub release](https://github.com/MosRat/wx_gzh_plugin/releases/latest) and extract it to a permanent folder. In `edge://extensions`, enable **Developer mode**, click **Load unpacked**, select the folder containing `manifest.json`, and copy the extension ID. From a source checkout, select the `extension` directory.
 
-   ```powershell
-   .\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
-   ```
+Choose one of the following ways to install the native host and connect your agent. After registering the host, open your draft at `mp.weixin.qq.com` and click the extension icon. The **ON** badge identifies the connected tab.
 
-4. Open an article in the WeChat Official Account editor at `mp.weixin.qq.com`. Click the extension icon on that tab. When its badge reads **ON**, verify the connection in the same PowerShell window:
+### Option A · PyPI
 
-   ```powershell
-   python bridge.py status
-   python bridge.py regions
-   ```
-
-   The first command reports readiness and the article title. The second reads the title, author, summary and body, including which fields are writable. Check the title before making your first edit.
-
-## Install the Python package
-
-Starting with the v0.6.0 release, the Windows MCP server and host installer can also be installed from PyPI. Load the Edge extension as described above, then run:
+Install the [Python package](https://pypi.org/project/wechat-draft-editor/) and register the host. The last command configures Codex.
 
 ```powershell
 uv tool install wechat-draft-editor
@@ -44,9 +32,17 @@ wechat-draft-editor install-host --extension-id (Read-Host 'Paste your Edge exte
 codex mcp add wechat-editor -- wechat-draft-editor serve
 ```
 
-Other stdio clients can launch `wechat-draft-editor` with the argument `serve`. If the client cannot find the command, use the full path returned by `(Get-Command wechat-draft-editor).Source`. After upgrading the tool, rerun `install-host` to update the registered copy of the native host.
+Other stdio clients can launch `wechat-draft-editor` with the argument `serve`. If the client cannot find the command, use the full path returned by `(Get-Command wechat-draft-editor).Source`. To upgrade, run `uv tool upgrade wechat-draft-editor`, then rerun `install-host` to update the registered copy of the native host.
 
-## Connect an AI agent
+### Option B · MCP ZIP or source checkout
+
+Download the MCP ZIP from the same release and extract it to a separate folder, or use the repository root. Open PowerShell in the folder containing `install.ps1` and register the host:
+
+```powershell
+.\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
+```
+
+#### Connect the ZIP or source installation to an agent
 
 For Codex, run this from the folder containing `agent.py`, then start a new Codex session:
 
@@ -67,6 +63,8 @@ For another stdio MCP client, set the command to `uv` and pass the arguments sho
 }
 ```
 
+### Check the connection
+
 Try this read-only request first:
 
 > Read the connected draft and tell me its title. Find the last photo caption and show me how it wraps on an iPhone 13 in portrait orientation.
@@ -86,7 +84,7 @@ For an edit, quote the exact passage and its replacement. Ask the agent to read 
 
 ## Use the CLI without an agent
 
-The CLI accepts UTF-8 text files via `--file` for text operations, or structured JSON arguments via `--payload`. For example, to append a paragraph, read it back, and then save:
+Run these commands from the extracted MCP ZIP or source checkout. The CLI accepts UTF-8 text files via `--file` for text operations, or structured JSON arguments via `--payload`. For example, to append a paragraph, read it back, and then save:
 
 ```powershell
 python bridge.py append --file paragraph.txt
@@ -121,7 +119,7 @@ The extension binds requests to the selected tab and document. `extension/editor
 
 ## Security, privacy, and disclaimer
 
-- **Local-only bridge:** All communication between Edge, the native host, and the MCP server stays on your local machine over an authenticated Windows named pipe. The installer restricts NTFS permissions on `%LOCALAPPDATA%\WxDraftAgent` and its key file to the installing Windows user.
+- **Local-only bridge:** Edge communicates with the native host over stdio. The MCP server connects to that host through an authenticated Windows named pipe. The installer restricts NTFS permissions on `%LOCALAPPDATA%\WxDraftAgent` and its key file to the installing Windows user.
 - **Isolated device preview:** `wechat_draft_editor/device_preview.py` sanitizes draft HTML into a sandboxed page with a strict Content Security Policy (`default-src 'none'`) and allows only HTTPS image requests to `mmbiz.qpic.cn` and `mmbiz.qlogo.cn` with redirects blocked.
 - **Data shared with your AI agent:** This project collects no telemetry and contacts no author-hosted servers. However, any draft text, HTML, or screenshots requested through MCP tools are sent to the MCP client and AI model provider you configure.
 - **Timeout safety:** After a write timeout, read the current draft before retrying because the editor may already have applied the change.

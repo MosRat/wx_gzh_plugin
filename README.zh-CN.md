@@ -1,6 +1,7 @@
 # 微信公众号草稿编辑助手（Edge 扩展与 MCP）
 
 [![CI](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/wechat-draft-editor)](https://pypi.org/project/wechat-draft-editor/)
 [![Release](https://img.shields.io/github/v/release/MosRat/wx_gzh_plugin)](https://github.com/MosRat/wx_gzh_plugin/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Platform: Windows / Edge](https://img.shields.io/badge/Platform-Windows%20%7C%20Edge-0078D4)
@@ -17,26 +18,13 @@ AI Agent (MCP 客户端) ──stdio──▶ agent.py ──Windows 命名管�
 
 运行环境需要 **Windows**、**Microsoft Edge** 以及 `PATH` 中的 **Python 3.10 或更高版本**。如需接入 MCP 客户端，请安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。命令行客户端与本机宿主仅依赖 Python 标准库。
 
-1. 从 [Latest Release](https://github.com/MosRat/wx_gzh_plugin/releases/latest) 下载**两个 ZIP 压缩包**。将 Edge 扩展包解压到固定目录 `extension`，将 MCP 包解压到单独目录 `mcp`。如果是直接克隆本仓库，可直接使用仓库中的 `extension` 目录，并在仓库根目录执行后续命令。
-2. 在 Edge 打开 `edge://extensions`，开启**开发人员模式**，点击**加载解压缩的扩展**，选择包含 `manifest.json` 的目录，并复制 Edge 显示的扩展 ID。
-3. 在包含 `install.ps1` 的目录打开 PowerShell，为当前 Windows 用户注册本机消息宿主：
+从 [GitHub 最新 Release](https://github.com/MosRat/wx_gzh_plugin/releases/latest) 下载 Edge 扩展 ZIP，解压到固定目录。在 `edge://extensions` 启用**开发人员模式**，点击**加载解压缩的扩展**，选择包含 `manifest.json` 的目录并复制扩展 ID。使用源码时，选择仓库的 `extension` 目录。
 
-   ```powershell
-   .\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
-   ```
+下面两种安装方式任选一种。注册本机宿主后，在 `mp.weixin.qq.com` 打开草稿并点击扩展图标。角标显示 **ON** 即表示已连接该标签页。
 
-4. 在 `mp.weixin.qq.com` 打开一篇公众号图文草稿，点击该标签页上的扩展图标。当角标显示 **ON** 后，在同一 PowerShell 窗口验证连接：
+### 方式一 · PyPI
 
-   ```powershell
-   python bridge.py status
-   python bridge.py regions
-   ```
-
-   第一条命令返回就绪状态与文章标题；第二条读取标题、作者、摘要、正文及各字段的可写状态。首次修改前请先核对标题。
-
-## 安装 Python 包
-
-从 v0.6.0 发布起，Windows 用户也可以通过 PyPI 安装 MCP 服务和本机宿主。按上文加载 Edge 扩展并复制 ID 后执行：
+安装 [Python 包](https://pypi.org/project/wechat-draft-editor/) 并注册宿主。最后一行用于配置 Codex。
 
 ```powershell
 uv tool install wechat-draft-editor
@@ -44,9 +32,17 @@ wechat-draft-editor install-host --extension-id (Read-Host '输入 Edge 显示�
 codex mcp add wechat-editor -- wechat-draft-editor serve
 ```
 
-其他 stdio 客户端可使用命令 `wechat-draft-editor` 和参数 `serve`。如果客户端找不到命令，可使用 `(Get-Command wechat-draft-editor).Source` 返回的绝对路径。升级 Python 包后，再运行一次 `install-host` 即可更新已注册的宿主副本。
+其他 stdio 客户端可使用命令 `wechat-draft-editor` 和参数 `serve`。如果客户端找不到命令，可使用 `(Get-Command wechat-draft-editor).Source` 返回的绝对路径。通过 `uv tool upgrade wechat-draft-editor` 升级 Python 包后，再运行一次 `install-host` 即可更新已注册的宿主副本。
 
-## 接入 AI Agent
+### 方式二 · MCP ZIP 或源码
+
+从同一 Release 下载 MCP ZIP，解压到单独目录，也可以直接使用源码仓库。在包含 `install.ps1` 的目录打开 PowerShell，运行以下命令注册宿主。
+
+```powershell
+.\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
+```
+
+#### 将 ZIP 或源码安装接入 AI Agent
 
 使用 Codex 时，在包含 `agent.py` 的目录执行以下命令，然后开启新的 Codex 会话：
 
@@ -67,6 +63,8 @@ codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
 }
 ```
 
+### 验证连接
+
 建议先用一条只读指令测试：
 
 > 读取当前已连接的草稿并告诉我标题。找到最后一条图片图注，看看它在 iPhone 13 竖屏下如何换行。
@@ -86,7 +84,7 @@ codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
 
 ## 不通过 Agent 直接使用 CLI
 
-CLI 支持通过 `--file` 传入 UTF-8 文本文件，或通过 `--payload` 传入 JSON 参数。例如追加一段文字、回读并保存：
+请在解压后的 MCP ZIP 目录或源码根目录执行本节命令。CLI 支持通过 `--file` 传入 UTF-8 文本文件，或通过 `--payload` 传入 JSON 参数。例如追加一段文字、回读并保存：
 
 ```powershell
 python bridge.py append --file paragraph.txt
@@ -121,7 +119,7 @@ MCP Server（`agent.py`）与 CLI 通过带认证的 Windows 命名管道发送�
 
 ## 安全、隐私与免责声明
 
-- **纯本地通信**：Edge、本机宿主与 MCP Server 之间的通信全部停留在本地，使用带随机密钥认证的 Windows 命名管道；安装脚本会将 `%LOCALAPPDATA%\WxDraftAgent` 目录与 `key` 文件的 NTFS 权限收紧为仅当前 Windows 用户可访问。
+- **纯本地通信**：Edge 通过标准输入输出与本机宿主通信，MCP Server 通过带随机密钥认证的 Windows 命名管道连接该宿主；安装脚本会将 `%LOCALAPPDATA%\WxDraftAgent` 目录与 `key` 文件的 NTFS 权限收紧为仅当前 Windows 用户可访问。
 - **隔离预览沙箱**：`wechat_draft_editor/device_preview.py` 在渲染前会对草稿 HTML 进行净化，启用严格 CSP（`default-src 'none'`），且仅放行 `mmbiz.qpic.cn` 与 `mmbiz.qlogo.cn` 的 HTTPS 图片请求并拦截重定向。
 - **与 AI Agent 的数据边界**：本项目无任何遥测，也不连接作者服务器；但你通过 MCP 工具主动读取的正文、HTML 与截图会发送给你所配置的 MCP 客户端及底层大模型服务商。
 - **超时写入提示**：写入操作若发生超时，编辑页可能已实际完成修改，重试前请先读取当前草稿确认。
