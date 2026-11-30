@@ -16,15 +16,34 @@ AI Agent (MCP 客户端) ──stdio──▶ agent.py ──Windows 命名管�
 
 ## 在 Windows 上安装
 
-运行环境需要 **Windows**、**Microsoft Edge** 以及 `PATH` 中的 **Python 3.10 或更高版本**。如需接入 MCP 客户端，请安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。命令行客户端与本机宿主仅依赖 Python 标准库。
+运行环境仅需要 **Windows**、**Microsoft Edge** 和 **[uv](https://docs.astral.sh/uv/getting-started/installation/)**。你**无需**单独安装或配置系统 Python——`uv` 会自动下载并托管所需的 Python 3.10+ 运行时。
+
+### 1. 安装 `uv`
+
+在 PowerShell 中任选一种方式安装 `uv`，安装完成后**重新打开 PowerShell 窗口**并运行 `uv --version` 验证生效：
+
+```powershell
+# 官方 PowerShell 一键安装（推荐）
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# 或通过 WinGet 安装
+winget install --id=astral-sh.uv -e
+
+# 或通过 Scoop 安装
+scoop install main/uv
+```
+
+### 2. 加载 Edge 扩展
 
 从 [GitHub 最新 Release](https://github.com/MosRat/wx_gzh_plugin/releases/latest) 下载 Edge 扩展 ZIP，解压到固定目录。在 `edge://extensions` 启用**开发人员模式**，点击**加载解压缩的扩展**，选择包含 `manifest.json` 的目录并复制扩展 ID。使用源码时，选择仓库的 `extension` 目录。
 
+### 3. 安装本机宿主并接入 AI Agent
+
 下面两种安装方式任选一种。注册本机宿主后，在 `mp.weixin.qq.com` 打开草稿并点击扩展图标。角标显示 **ON** 即表示已连接该标签页。
 
-### 方式一 · PyPI
+#### 方式一 · PyPI（推荐）
 
-安装 [Python 包](https://pypi.org/project/wechat-draft-editor/) 并注册宿主。最后一行用于配置 Codex。
+通过 `uv` 安装 [Python 包](https://pypi.org/project/wechat-draft-editor/) 并注册宿主。最后一行用于配置 Codex。
 
 ```powershell
 uv tool install wechat-draft-editor
@@ -32,19 +51,17 @@ wechat-draft-editor install-host --extension-id (Read-Host '输入 Edge 显示�
 codex mcp add wechat-editor -- wechat-draft-editor serve
 ```
 
-其他 stdio 客户端可使用命令 `wechat-draft-editor` 和参数 `serve`。如果客户端找不到命令，可使用 `(Get-Command wechat-draft-editor).Source` 返回的绝对路径。通过 `uv tool upgrade wechat-draft-editor` 升级 Python 包后，再运行一次 `install-host` 即可更新已注册的宿主副本。
+其他 stdio 客户端可使用命令 `wechat-draft-editor` 和参数 `serve`。如果客户端找不到命令，可使用 `(Get-Command wechat-draft-editor).Source` 返回的绝对路径。升级时运行 `uv tool upgrade wechat-draft-editor`，再运行一次 `install-host` 即可更新已注册的宿主副本。
 
-### 方式二 · MCP ZIP 或源码
+#### 方式二 · MCP ZIP 或源码
 
-从同一 Release 下载 MCP ZIP，解压到单独目录，也可以直接使用源码仓库。在包含 `install.ps1` 的目录打开 PowerShell，运行以下命令注册宿主。
+从同一 Release 下载 MCP ZIP，解压到单独目录，也可以直接使用源码仓库。在包含 `install.ps1` 的目录打开 PowerShell 运行以下命令注册宿主（脚本会通过 `uv` 自动定位或下载 Python 3.10+）：
 
 ```powershell
 .\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
 ```
 
-#### 将 ZIP 或源码安装接入 AI Agent
-
-使用 Codex 时，在包含 `agent.py` 的目录执行以下命令，然后开启新的 Codex 会话：
+接着将 ZIP 或源码安装接入 AI Agent。使用 Codex 时，在包含 `agent.py` 的目录执行以下命令，然后开启新的 Codex 会话：
 
 ```powershell
 codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
@@ -63,7 +80,7 @@ codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
 }
 ```
 
-### 验证连接
+### 4. 验证连接
 
 建议先用一条只读指令测试：
 
@@ -84,36 +101,48 @@ codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
 
 ## 不通过 Agent 直接使用 CLI
 
-请在解压后的 MCP ZIP 目录或源码根目录执行本节命令。CLI 支持通过 `--file` 传入 UTF-8 文本文件，或通过 `--payload` 传入 JSON 参数。例如追加一段文字、回读并保存：
+CLI 支持通过 `--file` 传入 UTF-8 文本文件，或通过 `--payload` 传入 JSON 参数。
+
+如果通过**方式一（PyPI）**安装，直接使用 `wechat-draft-editor bridge`：
 
 ```powershell
-python bridge.py append --file paragraph.txt
-python bridge.py read
-python bridge.py save
+wechat-draft-editor bridge status
+wechat-draft-editor bridge regions
+wechat-draft-editor bridge append --file paragraph.txt
+wechat-draft-editor bridge read
+wechat-draft-editor bridge save
 ```
 
 使用 `--payload` 的示例（PowerShell 7.3+ 标准原生传参）：
 
 ```powershell
-python bridge.py layout --payload '{"offset":40}'
-python bridge.py replace_passage --payload '{"oldText":"原片段","newText":""}'
-python bridge.py fit_caption --payload '["第一段 ","第二段"]'
-python bridge.py align_credits
+wechat-draft-editor bridge layout --payload '{"offset":40}'
+wechat-draft-editor bridge replace_passage --payload '{"oldText":"原片段","newText":""}'
+wechat-draft-editor bridge fit_caption --payload '["第一段 ","第二段"]'
+wechat-draft-editor bridge align_credits
 ```
 
-执行 `python bridge.py --help` 查看全部浏览器操作命令。设备预览运行在 MCP Server 中，复用单个无头 Edge 进程并在每次截图后关闭独立浏览器上下文。
+如果通过**方式二（MCP ZIP 或源码）**运行，在该目录下通过 `uv` 调用 `bridge.py`：
+
+```powershell
+uv run --no-project --python ">=3.10" bridge.py status
+uv run --no-project --python ">=3.10" bridge.py append --file paragraph.txt
+uv run --no-project --python ">=3.10" bridge.py layout --payload '{"offset":40}'
+```
+
+执行 `wechat-draft-editor bridge --help`（或 `uv run --no-project --python ">=3.10" bridge.py --help`）查看全部浏览器操作命令。设备预览运行在 MCP Server 中，复用单个无头 Edge 进程并在每次截图后关闭独立浏览器上下文。
 
 ## 连接管理与升级
 
 - **切换文章**：在新的编辑页标签点击扩展图标即可切换；在已连接标签页再次点击会断开连接。刷新页面后需重新点击连接。
-- **ERR 角标**：鼠标悬停在扩展图标上可查看具体原因。如提示宿主注册错误，请使用 Edge 当前显示的扩展 ID 重新运行 `install.ps1`；如检测到多个编辑区，请先将光标点进文章正文再重新连接。
-- **基础 Python 路径**：在标准虚拟环境中运行 `install.ps1` 时，脚本会记录基础 Python 解释器路径，请保持该基础 Python 安装可用。
-- **密钥轮换**：如怀疑本机认证密钥曾暴露，请先断开扩展连接，执行 `.\install.ps1 -ExtensionId <extension-id> -RotateKey`（通过 PyPI 安装时执行 `wechat-draft-editor install-host --extension-id <extension-id> --rotate-key`）后重新连接。常规重装会保留原密钥。
-- **版本升级**：将新版本文件解压覆盖到原目录，在 Edge 中重新加载扩展，重新运行 `install.ps1`，再重启 MCP 会话。保持解压目录不变有助于保留扩展 ID。涉及协议变更的升级说明请参见 [CHANGELOG.md](CHANGELOG.md)。
+- **ERR 角标**：鼠标悬停在扩展图标上可查看具体原因。如提示宿主注册错误，请使用 Edge 当前显示的扩展 ID 重新运行 `install-host` / `install.ps1`；如检测到多个编辑区，请先将光标点进文章正文再重新连接。
+- **托管 Python 运行时**：安装脚本会解析并记录 `uv` 托管的基础 Python 解释器路径。如后续清理过 `uv` 的托管 Python 目录，请重新运行 `wechat-draft-editor install-host`（或 `.\install.ps1`）。
+- **密钥轮换**：如怀疑本机认证密钥曾暴露，请先断开扩展连接，执行 `wechat-draft-editor install-host --extension-id <extension-id> --rotate-key`（ZIP/源码安装请执行 `.\install.ps1 -ExtensionId <extension-id> -RotateKey`）后重新连接。常规重装会保留原密钥。
+- **版本升级**：PyPI 用户请执行 `uv tool upgrade wechat-draft-editor`，在 Edge 中重新加载新版扩展，重跑 `wechat-draft-editor install-host` 并重启 MCP 会话。ZIP 用户请将新版本文件解压覆盖到原目录，重新加载扩展，重跑 `.\install.ps1` 并重启 MCP 会话。保持解压目录不变有助于保留扩展 ID。涉及协议变更的升级说明请参见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 工作原理
 
-MCP Server（`agent.py`）与 CLI 通过带认证的 Windows 命名管道发送请求。Edge 以 Native Messaging 宿主方式拉起 `bridge.py`，并仅允许安装脚本注册的单个扩展 ID 访问。宿主脚本、注册清单与随机认证密钥均保存在当前用户目录 `%LOCALAPPDATA%\WxDraftAgent` 下。
+MCP Server（`agent.py` / `wechat-draft-editor serve`）与 CLI 通过带认证的 Windows 命名管道发送请求。Edge 以 Native Messaging 宿主方式拉起 `bridge.py`，并仅允许安装脚本注册的单个扩展 ID 访问。宿主脚本、注册清单与随机认证密钥均保存在当前用户目录 `%LOCALAPPDATA%\WxDraftAgent` 下。
 
 扩展将请求绑定到选中的标签页与文档 ID；`extension/editor.js`、`extension/editor-support.js` 与 `extension/templates.js` 负责定位编辑区域并执行修改；`wechat_draft_editor/device_preview.py` 负责隔离视口预览渲染。
 
@@ -127,13 +156,13 @@ MCP Server（`agent.py`）与 CLI 通过带认证的 Windows 命名管道发送�
 
 ## 开发与贡献
 
-欢迎提交 Issue 和 Pull Request。在 Windows 源码目录中安装锁定依赖并运行完整检查：
+欢迎提交 Issue 和 Pull Request。在 Windows 源码目录中使用 `uv` 安装锁定依赖并运行完整检查：
 
 ```powershell
 $env:UV_DEFAULT_INDEX = 'https://pypi.org/simple'
 uv lock --check --script agent.py
-python tests/check_locks.py
 uv sync --locked
+uv run --locked python tests/check_locks.py
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 node --test tests/worker.test.cjs

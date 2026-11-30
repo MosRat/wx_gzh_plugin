@@ -16,15 +16,34 @@ AI Agent (MCP Client) ──stdio──▶ agent.py ──Windows Named Pipe─�
 
 ## Install on Windows
 
-You need **Windows**, **Microsoft Edge**, and **Python 3.10 or newer** on your `PATH`. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if you plan to connect an MCP client. The command-line client and native host use only the Python standard library.
+You need **Windows**, **Microsoft Edge**, and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**. You do **not** need to install or configure a standalone Python interpreter—`uv` automatically downloads and manages Python 3.10+ for you.
+
+### 1. Install `uv`
+
+Install `uv` in PowerShell using one of the following methods, then **reopen PowerShell** and verify with `uv --version`:
+
+```powershell
+# Official PowerShell installer (recommended)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# Or via WinGet
+winget install --id=astral-sh.uv -e
+
+# Or via Scoop
+scoop install main/uv
+```
+
+### 2. Load the Edge extension
 
 Download the Edge ZIP from the [latest GitHub release](https://github.com/MosRat/wx_gzh_plugin/releases/latest) and extract it to a permanent folder. In `edge://extensions`, enable **Developer mode**, click **Load unpacked**, select the folder containing `manifest.json`, and copy the extension ID. From a source checkout, select the `extension` directory.
 
-Choose one of the following ways to install the native host and connect your agent. After registering the host, open your draft at `mp.weixin.qq.com` and click the extension icon. The **ON** badge identifies the connected tab.
+### 3. Install the native host and connect your agent
 
-### Option A · PyPI
+Choose one of the following installation paths. After registering the host, open your draft at `mp.weixin.qq.com` and click the extension icon. The **ON** badge identifies the connected tab.
 
-Install the [Python package](https://pypi.org/project/wechat-draft-editor/) and register the host. The last command configures Codex.
+#### Option A · PyPI (recommended)
+
+Install the [Python package](https://pypi.org/project/wechat-draft-editor/) via `uv` and register the host. The last command configures Codex.
 
 ```powershell
 uv tool install wechat-draft-editor
@@ -34,17 +53,15 @@ codex mcp add wechat-editor -- wechat-draft-editor serve
 
 Other stdio clients can launch `wechat-draft-editor` with the argument `serve`. If the client cannot find the command, use the full path returned by `(Get-Command wechat-draft-editor).Source`. To upgrade, run `uv tool upgrade wechat-draft-editor`, then rerun `install-host` to update the registered copy of the native host.
 
-### Option B · MCP ZIP or source checkout
+#### Option B · MCP ZIP or source checkout
 
-Download the MCP ZIP from the same release and extract it to a separate folder, or use the repository root. Open PowerShell in the folder containing `install.ps1` and register the host:
+Download the MCP ZIP from the same release and extract it to a separate folder, or use the repository root. Open PowerShell in the folder containing `install.ps1` and register the host (`install.ps1` uses `uv` to locate or install Python 3.10+ automatically):
 
 ```powershell
 .\install.ps1 -ExtensionId (Read-Host 'Paste the extension ID from Edge')
 ```
 
-#### Connect the ZIP or source installation to an agent
-
-For Codex, run this from the folder containing `agent.py`, then start a new Codex session:
+Then connect the ZIP or source installation to an agent. For Codex, run this from the folder containing `agent.py`, then start a new Codex session:
 
 ```powershell
 codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
@@ -63,7 +80,7 @@ For another stdio MCP client, set the command to `uv` and pass the arguments sho
 }
 ```
 
-### Check the connection
+### 4. Check the connection
 
 Try this read-only request first:
 
@@ -84,36 +101,48 @@ For an edit, quote the exact passage and its replacement. Ask the agent to read 
 
 ## Use the CLI without an agent
 
-Run these commands from the extracted MCP ZIP or source checkout. The CLI accepts UTF-8 text files via `--file` for text operations, or structured JSON arguments via `--payload`. For example, to append a paragraph, read it back, and then save:
+The CLI accepts UTF-8 text files via `--file` for text operations, or structured JSON arguments via `--payload`.
+
+If you installed via **Option A (PyPI)**, use `wechat-draft-editor bridge`:
 
 ```powershell
-python bridge.py append --file paragraph.txt
-python bridge.py read
-python bridge.py save
+wechat-draft-editor bridge status
+wechat-draft-editor bridge regions
+wechat-draft-editor bridge append --file paragraph.txt
+wechat-draft-editor bridge read
+wechat-draft-editor bridge save
 ```
 
 Examples using `--payload` (PowerShell 7.3+ with standard native argument passing):
 
 ```powershell
-python bridge.py layout --payload '{"offset":40}'
-python bridge.py replace_passage --payload '{"oldText":"Original phrase","newText":""}'
-python bridge.py fit_caption --payload '["First phrase ","second phrase"]'
-python bridge.py align_credits
+wechat-draft-editor bridge layout --payload '{"offset":40}'
+wechat-draft-editor bridge replace_passage --payload '{"oldText":"Original phrase","newText":""}'
+wechat-draft-editor bridge fit_caption --payload '["First phrase ","second phrase"]'
+wechat-draft-editor bridge align_credits
 ```
 
-Use `python bridge.py --help` for the full list of browser operations. Device emulation runs in the MCP server, which reuses a headless Edge process and closes each isolated browser context after its screenshot.
+If you are running from **Option B (MCP ZIP or source checkout)**, invoke `bridge.py` via `uv` from that folder:
+
+```powershell
+uv run --no-project --python ">=3.10" bridge.py status
+uv run --no-project --python ">=3.10" bridge.py append --file paragraph.txt
+uv run --no-project --python ">=3.10" bridge.py layout --payload '{"offset":40}'
+```
+
+Use `wechat-draft-editor bridge --help` (or `uv run --no-project --python ">=3.10" bridge.py --help`) for the full list of browser operations. Device emulation runs in the MCP server, which reuses a headless Edge process and closes each isolated browser context after its screenshot.
 
 ## Connection and upgrades
 
 - **Switch articles:** click the extension on the new editor tab. Clicking it again on the connected tab disconnects it. Reconnect after refreshing the page.
 - **ERR badge:** hover over the icon for the reason. For host-registration errors, rerun the installer with the ID currently shown in Edge. If multiple editor regions match, place the caret in the article body and reconnect.
-- **Base Python path:** the installer records the base Python executable when run inside a standard virtual environment. Keep that base installation available.
-- **Key rotation:** to replace a potentially exposed key, disconnect the extension, run `.\install.ps1 -ExtensionId <extension-id> -RotateKey` (or `wechat-draft-editor install-host --extension-id <extension-id> --rotate-key` for PyPI installs), then reconnect. Regular reinstalls preserve the key.
-- **Upgrade:** extract the new files into their existing folders, reload the extension in Edge, rerun the host installer, and restart the MCP session. Keeping the unpacked extension at the same path helps preserve its ID. See [CHANGELOG.md](https://github.com/MosRat/wx_gzh_plugin/blob/main/CHANGELOG.md) for version-specific upgrade notes (such as the v0.5 protocol change).
+- **Managed Python runtime:** the installer resolves and records the base Python executable managed by `uv`. If you remove `uv`'s managed Python installations later, rerun `wechat-draft-editor install-host` (or `.\install.ps1`).
+- **Key rotation:** to replace a potentially exposed key, disconnect the extension, run `wechat-draft-editor install-host --extension-id <extension-id> --rotate-key` (or `.\install.ps1 -ExtensionId <extension-id> -RotateKey` for ZIP/source installs), then reconnect. Regular reinstalls preserve the key.
+- **Upgrade:** for PyPI installs, run `uv tool upgrade wechat-draft-editor`, reload the updated Edge extension, rerun `wechat-draft-editor install-host`, and restart the MCP session. For ZIP installs, extract the new files into their existing folders, reload the extension in Edge, rerun `.\install.ps1`, and restart the MCP session. Keeping the unpacked extension at the same path helps preserve its ID. See [CHANGELOG.md](https://github.com/MosRat/wx_gzh_plugin/blob/main/CHANGELOG.md) for version-specific upgrade notes (such as the v0.5 protocol change).
 
 ## How it works
 
-The MCP server (`agent.py`) and CLI send requests through an authenticated Windows named pipe. Edge launches `bridge.py` as a Native Messaging host and restricts access to the extension ID registered by the installer. The host registration, scripts, and generated authentication key live under the current Windows user in `%LOCALAPPDATA%\WxDraftAgent`.
+The MCP server (`agent.py` / `wechat-draft-editor serve`) and CLI send requests through an authenticated Windows named pipe. Edge launches `bridge.py` as a Native Messaging host and restricts access to the extension ID registered by the installer. The host registration, scripts, and generated authentication key live under the current Windows user in `%LOCALAPPDATA%\WxDraftAgent`.
 
 The extension binds requests to the selected tab and document. `extension/editor.js`, `extension/editor-support.js`, and `extension/templates.js` locate article fields and apply supported edits. `wechat_draft_editor/device_preview.py` handles alternative viewport rendering.
 
@@ -127,13 +156,13 @@ The extension binds requests to the selected tab and document. `extension/editor
 
 ## Development and contributing
 
-Issues and pull requests are welcome. From a source checkout on Windows, install the locked runtime and development dependencies and run the validation suite:
+Issues and pull requests are welcome. From a source checkout on Windows, install the locked runtime and development dependencies with `uv` and run the validation suite:
 
 ```powershell
 $env:UV_DEFAULT_INDEX = 'https://pypi.org/simple'
 uv lock --check --script agent.py
-python tests/check_locks.py
 uv sync --locked
+uv run --locked python tests/check_locks.py
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 node --test tests/worker.test.cjs

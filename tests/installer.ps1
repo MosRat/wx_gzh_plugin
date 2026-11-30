@@ -13,11 +13,9 @@ try {
     $installer = Join-Path (Split-Path $PSScriptRoot) install.ps1
     $extensionId = "a" * 32
     $venv = Join-Path $root venv
-    python -m venv --without-pip $venv
+    uv venv --no-project --python ">=3.10" $venv
     if ($LASTEXITCODE) { throw "Cannot create test venv" }
-    $env:PATH = (Join-Path $venv Scripts) + ";" + $originalPath
-    & $installer -ExtensionId $extensionId
-    $env:PATH = $originalPath
+    & $installer -ExtensionId $extensionId -PythonCommand (Join-Path $venv Scripts\python.exe)
     $dir = Join-Path $env:LOCALAPPDATA WxDraftAgent
     $key = Join-Path $dir key
     if ([IO.File]::ReadAllText((Join-Path $dir host.cmd)).Contains($venv)) { throw "Launcher references test venv" }

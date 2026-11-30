@@ -20,13 +20,13 @@ jobs:
           node-version: "22"
       - run: python -m pip install uv==0.12.21
       - run: uv lock --check --script agent.py
-      - run: python tests/check_locks.py
       - run: uv sync --locked
+      - run: uv run --locked python tests/check_locks.py
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: Get-ChildItem extension/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
       - run: node --test tests/worker.test.cjs
-      - run: python -m json.tool extension/manifest.json
+      - run: uv run --locked python -m json.tool extension/manifest.json
       - run: ./tests/installer.ps1
         shell: powershell
       - run: ./tests/installer.ps1

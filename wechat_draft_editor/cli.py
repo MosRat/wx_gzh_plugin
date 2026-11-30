@@ -9,6 +9,10 @@ from pathlib import Path
 
 
 def main():
+    if sys.argv[1:2] == ["bridge"]:
+        from .bridge import main as bridge_main
+
+        return bridge_main(sys.argv[2:])
     parser = argparse.ArgumentParser(prog="wechat-draft-editor")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("serve", help="Run the MCP server over stdio")
@@ -19,6 +23,10 @@ def main():
         "--extension-id", required=True, help="ID from edge://extensions"
     )
     install.add_argument("--rotate-key", action="store_true")
+    commands.add_parser(
+        "bridge",
+        help="Run a local bridge CLI operation (e.g. status, read, regions)",
+    )
     args = parser.parse_args()
     if args.command == "serve":
         from .agent import server

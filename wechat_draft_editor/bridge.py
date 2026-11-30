@@ -142,11 +142,13 @@ def host():
             return
 
 
-def main():
-    if sys.argv[1:2] == ["--host"]:
+def main(argv=None):
+    if argv is None and sys.argv[1:2] == ["--host"]:
         host()
     else:
-        parser = argparse.ArgumentParser()
+        parser = argparse.ArgumentParser(
+            prog="wechat-draft-editor bridge" if argv is not None else None
+        )
         parser.add_argument(
             "op",
             choices=[
@@ -174,7 +176,7 @@ def main():
             help="JSON argument for the selected operation",
         )
         parser.add_argument("--file", type=Path, help="UTF-8 正文文件")
-        args = parser.parse_args()
+        args = parser.parse_args(argv)
         try:
             content = args.payload
             strings = {

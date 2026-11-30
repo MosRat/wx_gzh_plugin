@@ -1,7 +1,15 @@
-param([Parameter(Mandatory)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId, [switch]$RotateKey, [string]$PythonCommand = "python")
+param([Parameter(Mandatory)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId, [switch]$RotateKey, [string]$PythonCommand)
 $ErrorActionPreference = "Stop"
-$pythonJson = & $PythonCommand -c "import json, sys; sys.exit(1) if sys.version_info < (3,10) else print(json.dumps(sys._base_executable, ensure_ascii=True))"
-if ($LASTEXITCODE -ne 0 -or !$pythonJson) { throw "Python 3.10 or later is required." }
+$probe = "import json, sys; sys.exit(1) if sys.version_info < (3,10) else print(json.dumps(sys._base_executable, ensure_ascii=True))"
+if ($PythonCommand) {
+    $pythonJson = & $PythonCommand -c $probe
+} else {
+    if (!(Get-Command uv -ErrorAction SilentlyContinue)) {
+        throw "uv is required. Install uv (https://docs.astral.sh/uv/getting-started/installation/) or pass -PythonCommand."
+    }
+    $pythonJson = uv run --no-project --python ">=3.10" python -c $probe
+}
+if ($LASTEXITCODE -ne 0 -or !$pythonJson) { throw "Python 3.10 or later (managed by uv) is required." }
 
 $python = $pythonJson | ConvertFrom-Json
 $dir = Join-Path $env:LOCALAPPDATA WxDraftAgent
