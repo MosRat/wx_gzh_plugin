@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.6.0
+
+- Add an installable Windows MCP package with `serve` and `install-host` commands. The ZIP and script entry points remain available.
+- Build and test the wheel in CI. Publishing a matching GitHub Release uploads the Python distributions to PyPI and attaches the extension and MCP ZIP files.
+
 ## v0.5.1
 
 - Slow native requests can time out independently. Concurrent edits to the same document receive a busy response. Switching editor tabs invalidates pending replies.

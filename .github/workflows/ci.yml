@@ -1,5 +1,5 @@
 name: CI
-on: [push, pull_request, workflow_dispatch]
+on: [push, pull_request, workflow_dispatch, workflow_call]
 permissions:
   contents: read
 
@@ -32,3 +32,11 @@ jobs:
       - run: ./tests/installer.ps1
         shell: pwsh
       - run: uv run --locked python -m unittest discover -s tests -v
+      - name: Install the built wheel and start MCP outside the checkout
+        run: |
+          uv build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $wheel = (Get-Item dist/*.whl).FullName
+          $smokeTest = (Get-Item tests/check_wheel.py).FullName
+          Set-Location $env:RUNNER_TEMP
+          uv run --no-project --isolated --with $wheel python -I $smokeTest

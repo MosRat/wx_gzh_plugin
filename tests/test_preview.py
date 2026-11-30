@@ -4,8 +4,13 @@ import base64
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from agent import server
-from device_preview import MOUNT, SHELL, PreviewRenderer, images_only
+from wechat_draft_editor.agent import server
+from wechat_draft_editor.device_preview import (
+    MOUNT,
+    SHELL,
+    PreviewRenderer,
+    images_only,
+)
 
 
 class PreviewTests(unittest.IsolatedAsyncioTestCase):
@@ -23,7 +28,7 @@ class PreviewTests(unittest.IsolatedAsyncioTestCase):
         for jpeg in (first, second):
             self.assertTrue(jpeg.startswith(bytes.fromhex("ffd8")))
         with patch(
-            "agent.command",
+            "wechat_draft_editor.agent.command",
             return_value={"data": base64.b64encode(first).decode("ascii")},
         ):
             content = await server.call_tool("mp_visual_verify", {})

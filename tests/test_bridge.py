@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from multiprocessing.connection import Client
 from pathlib import Path
 
-from bridge import LIMIT, EdgeChannel, read_frame
+from wechat_draft_editor.bridge import LIMIT, EdgeChannel, read_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 

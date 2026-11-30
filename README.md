@@ -34,6 +34,18 @@ You need **Windows**, **Microsoft Edge**, and **Python 3.10 or newer** on your `
 
    The first command reports readiness and the article title. The second reads the title, author, summary and body, including which fields are writable. Check the title before making your first edit.
 
+## Install the Python package
+
+Starting with the v0.6.0 release, the Windows MCP server and host installer can also be installed from PyPI. Load the Edge extension as described above, then run:
+
+```powershell
+uv tool install wechat-draft-editor
+wechat-draft-editor install-host --extension-id (Read-Host 'Paste your Edge extension ID')
+codex mcp add wechat-editor -- wechat-draft-editor serve
+```
+
+Other stdio clients can launch `wechat-draft-editor` with the argument `serve`. If the client cannot find the command, use the full path returned by `(Get-Command wechat-draft-editor).Source`. After upgrading the tool, rerun `install-host` to update the registered copy of the native host.
+
 ## Connect an AI agent
 
 For Codex, run this from the folder containing `agent.py`, then start a new Codex session:
@@ -42,7 +54,7 @@ For Codex, run this from the folder containing `agent.py`, then start a new Code
 codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
 ```
 
-For another stdio MCP client, set the command to `uv` and pass the arguments shown below. Replace the example script path with its absolute path on your machine. Keep `agent.py.lock`, `bridge.py`, and `device_preview.py` beside the script. On first launch, `uv` installs the locked dependencies.
+For another stdio MCP client, set the command to `uv` and pass the arguments shown below. Replace the example script path with its absolute path on your machine. Keep the extracted MCP directory intact. On first launch, `uv` installs the locked dependencies.
 
 ```json
 {
@@ -139,3 +151,7 @@ Use Conventional Commits with an imperative subject, for example `fix(bridge): d
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## Publishing a release
+
+Publish a GitHub Release with a tag matching both the Python project and the extension version, for example `v0.6.0`. The release workflow runs Windows CI, builds the wheel and source distribution, uploads them to PyPI, and attaches both ZIP downloads and their checksums to the release. The upload step reads `UV_PUBLISH_TOKEN` from the GitHub Actions environment named `pypi`.

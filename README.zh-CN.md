@@ -34,6 +34,18 @@ AI Agent (MCP 客户端) ──stdio──▶ agent.py ──Windows 命名管�
 
    第一条命令返回就绪状态与文章标题；第二条读取标题、作者、摘要、正文及各字段的可写状态。首次修改前请先核对标题。
 
+## 安装 Python 包
+
+从 v0.6.0 发布起，Windows 用户也可以通过 PyPI 安装 MCP 服务和本机宿主。按上文加载 Edge 扩展并复制 ID 后执行：
+
+```powershell
+uv tool install wechat-draft-editor
+wechat-draft-editor install-host --extension-id (Read-Host '输入 Edge 显示的扩展 ID')
+codex mcp add wechat-editor -- wechat-draft-editor serve
+```
+
+其他 stdio 客户端可使用命令 `wechat-draft-editor` 和参数 `serve`。如果客户端找不到命令，可使用 `(Get-Command wechat-draft-editor).Source` 返回的绝对路径。升级 Python 包后，再运行一次 `install-host` 即可更新已注册的宿主副本。
+
 ## 接入 AI Agent
 
 使用 Codex 时，在包含 `agent.py` 的目录执行以下命令，然后开启新的 Codex 会话：
@@ -42,7 +54,7 @@ AI Agent (MCP 客户端) ──stdio──▶ agent.py ──Windows 命名管�
 codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
 ```
 
-使用其他 stdio MCP 客户端时，将命令设为 `uv` 并配置如下参数（请将示例路径替换为本机绝对路径，并确保 `agent.py.lock`、`bridge.py`、`device_preview.py` 与 `agent.py` 位于同一目录）。首次启动时，`uv` 会自动安装锁定的依赖：
+使用其他 stdio MCP 客户端时，将命令设为 `uv` 并配置如下参数（请将示例路径替换为本机绝对路径，并保留解压后的完整 MCP 目录）。首次启动时，`uv` 会自动安装锁定的依赖：
 
 ```json
 {
@@ -139,3 +151,7 @@ uv run --locked python -m unittest discover -s tests -v
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。
+
+## 发布版本
+
+在 GitHub 上发布 Release 时，标签应与 Python 项目和扩展清单中的版本一致，例如 `v0.6.0`。工作流通过 Windows CI 后会构建并上传 wheel 与源码包到 PyPI，并将两个 ZIP 包和校验文件附到 GitHub Release。上传步骤从 GitHub Actions 的 `pypi` 环境读取 `UV_PUBLISH_TOKEN`。
