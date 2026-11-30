@@ -110,19 +110,19 @@ python bridge.py align_credits
 - **切换文章**：在新的编辑页标签点击扩展图标即可切换；在已连接标签页再次点击会断开连接。刷新页面后需重新点击连接。
 - **ERR 角标**：鼠标悬停在扩展图标上可查看具体原因。如提示宿主注册错误，请使用 Edge 当前显示的扩展 ID 重新运行 `install.ps1`；如检测到多个编辑区，请先将光标点进文章正文再重新连接。
 - **基础 Python 路径**：在标准虚拟环境中运行 `install.ps1` 时，脚本会记录基础 Python 解释器路径，请保持该基础 Python 安装可用。
-- **密钥轮换**：如怀疑本机认证密钥曾暴露，请先断开扩展连接，执行 `.\install.ps1 -ExtensionId <extension-id> -RotateKey` 后重新连接。常规重装会保留原密钥。
+- **密钥轮换**：如怀疑本机认证密钥曾暴露，请先断开扩展连接，执行 `.\install.ps1 -ExtensionId <extension-id> -RotateKey`（通过 PyPI 安装时执行 `wechat-draft-editor install-host --extension-id <extension-id> --rotate-key`）后重新连接。常规重装会保留原密钥。
 - **版本升级**：将新版本文件解压覆盖到原目录，在 Edge 中重新加载扩展，重新运行 `install.ps1`，再重启 MCP 会话。保持解压目录不变有助于保留扩展 ID。涉及协议变更的升级说明请参见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 工作原理
 
 MCP Server（`agent.py`）与 CLI 通过带认证的 Windows 命名管道发送请求。Edge 以 Native Messaging 宿主方式拉起 `bridge.py`，并仅允许安装脚本注册的单个扩展 ID 访问。宿主脚本、注册清单与随机认证密钥均保存在当前用户目录 `%LOCALAPPDATA%\WxDraftAgent` 下。
 
-扩展将请求绑定到选中的标签页与文档 ID；`extension/editor.js`、`extension/editor-support.js` 与 `extension/templates.js` 负责定位编辑区域并执行修改；`device_preview.py` 负责隔离视口预览渲染。
+扩展将请求绑定到选中的标签页与文档 ID；`extension/editor.js`、`extension/editor-support.js` 与 `extension/templates.js` 负责定位编辑区域并执行修改；`wechat_draft_editor/device_preview.py` 负责隔离视口预览渲染。
 
 ## 安全、隐私与免责声明
 
 - **纯本地通信**：Edge、本机宿主与 MCP Server 之间的通信全部停留在本地，使用带随机密钥认证的 Windows 命名管道；安装脚本会将 `%LOCALAPPDATA%\WxDraftAgent` 目录与 `key` 文件的 NTFS 权限收紧为仅当前 Windows 用户可访问。
-- **隔离预览沙箱**：`device_preview.py` 在渲染前会对草稿 HTML 进行净化，启用严格 CSP（`default-src 'none'`），且仅放行 `mmbiz.qpic.cn` 与 `mmbiz.qlogo.cn` 的 HTTPS 图片请求并拦截重定向。
+- **隔离预览沙箱**：`wechat_draft_editor/device_preview.py` 在渲染前会对草稿 HTML 进行净化，启用严格 CSP（`default-src 'none'`），且仅放行 `mmbiz.qpic.cn` 与 `mmbiz.qlogo.cn` 的 HTTPS 图片请求并拦截重定向。
 - **与 AI Agent 的数据边界**：本项目无任何遥测，也不连接作者服务器；但你通过 MCP 工具主动读取的正文、HTML 与截图会发送给你所配置的 MCP 客户端及底层大模型服务商。
 - **超时写入提示**：写入操作若发生超时，编辑页可能已实际完成修改，重试前请先读取当前草稿确认。
 - **非官方声明**：本项目为独立开源工具，与腾讯或微信官方无任何隶属、授权或背书关系。微信公众平台后台 DOM 结构变更可能需要同步更新扩展。
@@ -148,10 +148,10 @@ uv run --locked python -m unittest discover -s tests -v
 
 请使用 Conventional Commits 规范与祈使句主题，例如 `fix(bridge): discard expired replies` 或 `test(editor): cover caption wrapping`；发版准备使用 `chore(release): prepare vX.Y.Z`。若包含不兼容的协议变更，请在 commit body 和发布说明中明确标注。
 
+### 发布版本
+
+在 GitHub 上发布 Release 时，标签应与 Python 项目和扩展清单中的版本一致，例如 `v0.6.0`。工作流通过 Windows CI 后会构建并上传 wheel 与源码包到 PyPI，并将两个 ZIP 包和校验文件附到 GitHub Release。上传步骤从 GitHub Actions 的 `pypi` 环境读取 `UV_PUBLISH_TOKEN`。
+
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。
-
-## 发布版本
-
-在 GitHub 上发布 Release 时，标签应与 Python 项目和扩展清单中的版本一致，例如 `v0.6.0`。工作流通过 Windows CI 后会构建并上传 wheel 与源码包到 PyPI，并将两个 ZIP 包和校验文件附到 GitHub Release。上传步骤从 GitHub Actions 的 `pypi` 环境读取 `UV_PUBLISH_TOKEN`。

@@ -2,10 +2,10 @@
 
 [![CI](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/MosRat/wx_gzh_plugin/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MosRat/wx_gzh_plugin)](https://github.com/MosRat/wx_gzh_plugin/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/MosRat/wx_gzh_plugin/blob/main/LICENSE)
 ![Platform: Windows / Edge](https://img.shields.io/badge/Platform-Windows%20%7C%20Edge-0078D4)
 
-English | [简体中文](README.zh-CN.md)
+English | [简体中文](https://github.com/MosRat/wx_gzh_plugin/blob/main/README.zh-CN.md)
 
 Edit a WeChat Official Account article from a local AI agent while keeping the draft open in Microsoft Edge. Click the extension on the article you want to work on, then ask your agent to read a section, replace a paragraph, or check how a caption wraps on a phone. The extension uses your existing editor session. Saving a draft is an explicit tool call; publication stays in the WeChat interface.
 
@@ -110,19 +110,19 @@ Use `python bridge.py --help` for the full list of browser operations. Device em
 - **Switch articles:** click the extension on the new editor tab. Clicking it again on the connected tab disconnects it. Reconnect after refreshing the page.
 - **ERR badge:** hover over the icon for the reason. For host-registration errors, rerun the installer with the ID currently shown in Edge. If multiple editor regions match, place the caret in the article body and reconnect.
 - **Base Python path:** the installer records the base Python executable when run inside a standard virtual environment. Keep that base installation available.
-- **Key rotation:** to replace a potentially exposed key, disconnect the extension, run `.\install.ps1 -ExtensionId <extension-id> -RotateKey`, then reconnect. Regular reinstalls preserve the key.
-- **Upgrade:** extract the new files into their existing folders, reload the extension in Edge, rerun the host installer, and restart the MCP session. Keeping the unpacked extension at the same path helps preserve its ID. See [CHANGELOG.md](CHANGELOG.md) for version-specific upgrade notes (such as the v0.5 protocol change).
+- **Key rotation:** to replace a potentially exposed key, disconnect the extension, run `.\install.ps1 -ExtensionId <extension-id> -RotateKey` (or `wechat-draft-editor install-host --extension-id <extension-id> --rotate-key` for PyPI installs), then reconnect. Regular reinstalls preserve the key.
+- **Upgrade:** extract the new files into their existing folders, reload the extension in Edge, rerun the host installer, and restart the MCP session. Keeping the unpacked extension at the same path helps preserve its ID. See [CHANGELOG.md](https://github.com/MosRat/wx_gzh_plugin/blob/main/CHANGELOG.md) for version-specific upgrade notes (such as the v0.5 protocol change).
 
 ## How it works
 
 The MCP server (`agent.py`) and CLI send requests through an authenticated Windows named pipe. Edge launches `bridge.py` as a Native Messaging host and restricts access to the extension ID registered by the installer. The host registration, scripts, and generated authentication key live under the current Windows user in `%LOCALAPPDATA%\WxDraftAgent`.
 
-The extension binds requests to the selected tab and document. `extension/editor.js`, `extension/editor-support.js`, and `extension/templates.js` locate article fields and apply supported edits. `device_preview.py` handles alternative viewport rendering.
+The extension binds requests to the selected tab and document. `extension/editor.js`, `extension/editor-support.js`, and `extension/templates.js` locate article fields and apply supported edits. `wechat_draft_editor/device_preview.py` handles alternative viewport rendering.
 
 ## Security, privacy, and disclaimer
 
 - **Local-only bridge:** All communication between Edge, the native host, and the MCP server stays on your local machine over an authenticated Windows named pipe. The installer restricts NTFS permissions on `%LOCALAPPDATA%\WxDraftAgent` and its key file to the installing Windows user.
-- **Isolated device preview:** `device_preview.py` sanitizes draft HTML into a sandboxed page with a strict Content Security Policy (`default-src 'none'`) and allows only HTTPS image requests to `mmbiz.qpic.cn` and `mmbiz.qlogo.cn` with redirects blocked.
+- **Isolated device preview:** `wechat_draft_editor/device_preview.py` sanitizes draft HTML into a sandboxed page with a strict Content Security Policy (`default-src 'none'`) and allows only HTTPS image requests to `mmbiz.qpic.cn` and `mmbiz.qlogo.cn` with redirects blocked.
 - **Data shared with your AI agent:** This project collects no telemetry and contacts no author-hosted servers. However, any draft text, HTML, or screenshots requested through MCP tools are sent to the MCP client and AI model provider you configure.
 - **Timeout safety:** After a write timeout, read the current draft before retrying because the editor may already have applied the change.
 - **Non-affiliation:** This is an independent open-source project and is not affiliated with, endorsed by, or supported by Tencent or WeChat. Changes to the WeChat Official Account editor DOM may require extension updates.
@@ -148,10 +148,10 @@ The browser tests require Microsoft Edge. For the worker tests, use Node 22 or l
 
 Use Conventional Commits with an imperative subject, for example `fix(bridge): discard expired replies` or `test(editor): cover caption wrapping`. Use `chore(release): prepare vX.Y.Z` for release preparation. Describe incompatible protocol changes in the commit body and the release notes.
 
-## License
-
-Released under the [MIT License](LICENSE).
-
-## Publishing a release
+### Publishing a release
 
 Publish a GitHub Release with a tag matching both the Python project and the extension version, for example `v0.6.0`. The release workflow runs Windows CI, builds the wheel and source distribution, uploads them to PyPI, and attaches both ZIP downloads and their checksums to the release. The upload step reads `UV_PUBLISH_TOKEN` from the GitHub Actions environment named `pypi`.
+
+## License
+
+Released under the [MIT License](https://github.com/MosRat/wx_gzh_plugin/blob/main/LICENSE).
