@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.0
+
+- Add `mp_import_rich_article` MCP tool and `wechat-draft-editor import-html` CLI command to import sanitized local HTML articles with local PNG/JPEG (`cid:` or `data:`) and WeChat CDN images in bounded UTF-8 chunks.
+- Persist the bound tab identity in `chrome.storage.session` (tab ID, document ID and a prefixed SHA-256 hash of the editor URL) so MV3 worker restarts and temporary host disconnects recover automatically (up to five retries), and saved drafts with a numeric `appmsgid` rebind after refresh when the editor URL still matches.
+- Migrate installation, CLI usage (`wechat-draft-editor bridge`), tests, and CI workflows to `uv` so standalone system Python is no longer required.
+- Add MCP server-level `instructions`, clarify tool docstrings, and add `AGENTS.md` (included in the MCP release ZIP).
+
 ## v0.6.0
 
 - Add an installable Windows MCP package with `serve` and `install-host` commands. The ZIP and script entry points remain available.
