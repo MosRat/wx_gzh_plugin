@@ -25,6 +25,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(
                 {
                     "mp_get_regions",
+                    "mp_import_rich_article",
                     "mp_replace_passage",
                     "mp_visual_verify",
                     "mp_device_preview",

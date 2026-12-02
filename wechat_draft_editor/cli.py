@@ -1,6 +1,7 @@
 """Console entry point for the MCP server and Windows host installer."""
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -27,7 +28,26 @@ def main():
         "bridge",
         help="Run a local bridge CLI operation (e.g. status, read, regions)",
     )
+    rich = commands.add_parser(
+        "import-html", help="Replace the connected draft body from local HTML"
+    )
+    rich.add_argument("html_path")
+    rich.add_argument("--expected-title", required=True)
+    rich.add_argument(
+        "--image", nargs=2, action="append", metavar=("CID", "PATH"), default=[]
+    )
     args = parser.parse_args()
+    if args.command == "import-html":
+        from .rich_import import import_article
+
+        try:
+            result = import_article(
+                args.html_path, args.expected_title, dict(args.image)
+            )
+        except (OSError, RuntimeError, ValueError) as error:
+            parser.exit(1, f"{error}\n")
+        print(json.dumps(result, ensure_ascii=False))
+        return
     if args.command == "serve":
         from .agent import server
 

@@ -1,5 +1,6 @@
 (() => {
   const {visible, verify, edit} = globalThis.wxEditorSupport;
+  const boundUrl = location.href;
   let boundField;
   function body() {
     const fields = [];
@@ -163,9 +164,11 @@
   }
 
   globalThis.wxDraftCommand = async ({op, text}) => {
+    if (location.href !== boundUrl) throw Error("编辑页地址已改变，请等待重新连接");
     const field = body();
     const meta = metadata();
     const title = describe(meta.title).value;
+    if (op.startsWith("rich_")) return globalThis.wxRichImport(op, text, field, title);
     if (op === "status") return {ready: true, title};
     if (op === "read") return {text: field.innerText, html: field.innerHTML, title};
     if (op === "regions") {

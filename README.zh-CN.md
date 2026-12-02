@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Platform: Windows / Edge](https://img.shields.io/badge/Platform-Windows%20%7C%20Edge-0078D4)
 
-[English](README.md) | 简体中文
+[English](README.md) | 简体中文 | [Agent 操作指南 (AGENTS.md)](AGENTS.md)
 
 在 Microsoft Edge 保持微信公众号草稿编辑页打开的同时，让本地 AI Agent 读取、局部修改文章，或按手机/平板视口预览排版效果。扩展直接复用你已登录的编辑会话；保存草稿需要显式调用工具，最终发布仍完全留在微信后台界面中完成。
 
@@ -94,10 +94,23 @@ codex mcp add wechat-editor -- uv run --locked --script "$PWD\agent.py"
 | --- | --- |
 | 检查草稿 | `mp_check_status` 返回当前连接标题；`mp_get_regions` 读取结构化字段与可写状态；`mp_get_draft` 额外返回正文 HTML。 |
 | 编辑文本 | `mp_set_field` 修改可写的标题、作者或摘要；`mp_replace_passage` 局部替换唯一匹配文本（支持删为空）；`mp_write_body` 默认追加纯文本，`replace` 模式会替换全文（含图片）。 |
+| 导入排版稿 | `mp_import_rich_article` 校验当前标题后，净化本地 HTML，通过编辑页会话上传引用的本地 PNG/JPEG 配图（`cid:` 或 `data:`），再替换正文。 |
 | 调整支持的模板 | `mp_fit_banner` 调整背景图横幅标题内边距与字距；`mp_fit_caption` 按短语分组排布图注；`mp_align_credits` 对齐图文/排版署名分隔线。 |
 | 检查实时编辑页 | `mp_get_layout` 返回段落框与图片加载统计；`mp_show_passage` 滚动到唯一匹配段落；`mp_visual_verify` 截取当前可见编辑页标签（含侧边栏，需保持该标签页处于前台）。 |
 | 多设备视口预览 | `mp_device_preview` 在独立 Edge 进程中按 `iPhone 13`、`Pixel 7` 或 `iPad Mini` 重排草稿并截图（支持指定段落与横屏）。微信移动端实际字体度量和资源加载可能略有差异。 |
 | 保存草稿 | `mp_save_draft` 点击编辑页“保存草稿”按钮，请在微信界面确认保存结果。 |
+
+### 导入带图排版稿
+
+调用 MCP 工具 `mp_import_rich_article(html_path, expected_title, images)`，或在包含此功能的版本中使用命令行：
+
+```powershell
+wechat-draft-editor import-html article.html --expected-title '当前草稿标题' --image figure1 figure1.png
+```
+
+在 HTML 中用 `<img src="cid:figure1">` 引用示例配图，MCP 的 `images` 参数对应 `{"figure1": "C:/papers/figure1.png"}`。也支持内嵌 PNG/JPEG 及已有微信图床图片。完整 HTML 含单个 `<article>` 时只导入其正文。导入会保留支持的文字格式、行内排版和图片顺序，移除脚本、事件属性和不支持的样式。文件路径相对于运行 MCP 的机器。
+
+导入器将最多 24 MiB 的编码输入分片传输，通过编辑页登录态将每张不同的本地图片（每张最多 8 MiB）上传至当前公众号，再替换正文。上传依赖微信后台网页接口。图片上传失败或导入期间草稿有改动时会停止替换，已经上传的图片可能留在素材库。若写入后的回读核对失败，应先检查正文。成功后可检查预览，再单独保存草稿。更新 MCP 后需同时更新扩展并重新连接编辑页。
 
 ## 不通过 Agent 直接使用 CLI
 
@@ -130,11 +143,11 @@ uv run --no-project --python ">=3.10" bridge.py append --file paragraph.txt
 uv run --no-project --python ">=3.10" bridge.py layout --payload '{"offset":40}'
 ```
 
-执行 `wechat-draft-editor bridge --help`（或 `uv run --no-project --python ">=3.10" bridge.py --help`）查看全部浏览器操作命令。设备预览运行在 MCP Server 中，复用单个无头 Edge 进程并在每次截图后关闭独立浏览器上下文。
+执行 `wechat-draft-editor bridge --help`（或 `uv run --no-project --python ">=3.10" bridge.py --help`）查看全部浏览器操作命令，执行 `wechat-draft-editor import-html --help` 查看带图 HTML 导入选项。设备预览运行在 MCP Server 中，复用单个无头 Edge 进程并在每次截图后关闭独立浏览器上下文。
 
 ## 连接管理与升级
 
-- **切换文章**：在新的编辑页标签点击扩展图标即可切换；在已连接标签页再次点击会断开连接。刷新页面后需重新点击连接。
+- **切换文章**：在新的编辑页标签点击扩展图标即可切换；在已连接标签页再次点击会断开连接。在同一浏览器会话中，扩展后台重启后会恢复绑定，本机宿主临时断开时最多自动重试五次。刷新后，只有编辑地址一致且含有效 appmsgid 的已保存草稿会自动恢复。新草稿刷新、地址变化、重启浏览器或重新加载扩展后，请重新点击连接。「…」表示正在恢复。操作中断时，请先回读草稿再决定是否重试。
 - **ERR 角标**：鼠标悬停在扩展图标上可查看具体原因。如提示宿主注册错误，请使用 Edge 当前显示的扩展 ID 重新运行 `install-host` / `install.ps1`；如检测到多个编辑区，请先将光标点进文章正文再重新连接。
 - **托管 Python 运行时**：安装脚本会解析并记录 `uv` 托管的基础 Python 解释器路径。如后续清理过 `uv` 的托管 Python 目录，请重新运行 `wechat-draft-editor install-host`（或 `.\install.ps1`）。
 - **密钥轮换**：如怀疑本机认证密钥曾暴露，请先断开扩展连接，执行 `wechat-draft-editor install-host --extension-id <extension-id> --rotate-key`（ZIP/源码安装请执行 `.\install.ps1 -ExtensionId <extension-id> -RotateKey`）后重新连接。常规重装会保留原密钥。
@@ -144,11 +157,13 @@ uv run --no-project --python ">=3.10" bridge.py layout --payload '{"offset":40}'
 
 MCP Server（`agent.py` / `wechat-draft-editor serve`）与 CLI 通过带认证的 Windows 命名管道发送请求。Edge 以 Native Messaging 宿主方式拉起 `bridge.py`，并仅允许安装脚本注册的单个扩展 ID 访问。宿主脚本、注册清单与随机认证密钥均保存在当前用户目录 `%LOCALAPPDATA%\WxDraftAgent` 下。
 
-扩展将请求绑定到选中的标签页与文档 ID；`extension/editor.js`、`extension/editor-support.js` 与 `extension/templates.js` 负责定位编辑区域并执行修改；`wechat_draft_editor/device_preview.py` 负责隔离视口预览渲染。
+扩展将请求绑定到选中的标签页与文档 ID，并仅在浏览器内存态的 `chrome.storage.session` 中保存标签页 ID、文档 ID 和编辑页 URL 的 SHA-256 哈希用于会话内自动恢复；`extension/editor.js`、`extension/editor-support.js`、`extension/templates.js` 与 `extension/rich-import.js` 负责定位编辑区域、净化 HTML 导入内容并执行修改；`wechat_draft_editor/rich_import.py` 负责分片传输本地图文，`wechat_draft_editor/device_preview.py` 负责隔离视口预览渲染。
 
 ## 安全、隐私与免责声明
 
 - **纯本地通信**：Edge 通过标准输入输出与本机宿主通信，MCP Server 通过带随机密钥认证的 Windows 命名管道连接该宿主；安装脚本会将 `%LOCALAPPDATA%\WxDraftAgent` 目录与 `key` 文件的 NTFS 权限收紧为仅当前 Windows 用户可访问。
+- **会话恢复与权限边界**：扩展新增的 `storage` 权限仅用于内存态 `chrome.storage.session`，保存标签页 ID、文档 ID 和带类型前缀的编辑页 URL 哈希（SHA-256），不保存含登录态 token 的明文 URL 或草稿正文。
+- **HTML 净化与同源上传**：`extension/rich-import.js` 在惰性 `<template>` 中解析本地 HTML，剔除脚本、事件属性和不支持的样式，仅放行 PNG/JPEG 图片与微信官方图床域名；本地图片上传在当前 `mp.weixin.qq.com` 编辑页内以 `credentials: "same-origin"` 与 `redirect: "error"` 执行。
 - **隔离预览沙箱**：`wechat_draft_editor/device_preview.py` 在渲染前会对草稿 HTML 进行净化，启用严格 CSP（`default-src 'none'`），且仅放行 `mmbiz.qpic.cn` 与 `mmbiz.qlogo.cn` 的 HTTPS 图片请求并拦截重定向。
 - **与 AI Agent 的数据边界**：本项目无任何遥测，也不连接作者服务器；但你通过 MCP 工具主动读取的正文、HTML 与截图会发送给你所配置的 MCP 客户端及底层大模型服务商。
 - **超时写入提示**：写入操作若发生超时，编辑页可能已实际完成修改，重试前请先读取当前草稿确认。

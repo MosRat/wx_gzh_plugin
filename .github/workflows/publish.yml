@@ -43,7 +43,7 @@ jobs:
         run: |
           mkdir downloads
           git archive --format=zip -o "downloads/wechat-editor-edge-$TAG.zip" HEAD:extension
-          git archive --format=zip -o "downloads/wechat-editor-mcp-$TAG.zip" HEAD -- agent.py agent.py.lock bridge.py install.ps1 wechat_draft_editor CHANGELOG.md LICENSE README.md README.zh-CN.md
+          git archive --format=zip -o "downloads/wechat-editor-mcp-$TAG.zip" HEAD -- agent.py agent.py.lock bridge.py install.ps1 wechat_draft_editor AGENTS.md CHANGELOG.md LICENSE README.md README.zh-CN.md
           (cd downloads && sha256sum *.zip > SHA256SUMS.txt)
       - name: Publish distributions to PyPI
         env:

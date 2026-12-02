@@ -8,7 +8,15 @@ from mcp.server.fastmcp.utilities.types import Image
 from .bridge import command
 from .device_preview import preview_lifespan
 
-server = FastMCP("wechat-editor", lifespan=preview_lifespan)
+INSTRUCTIONS = (
+    "编辑微信公众号草稿前，先调用 mp_check_status 或 mp_get_regions 核对当前文章标题及各字段 writable 状态。"
+    "局部改字或删字优先使用 mp_replace_passage（支持 new_text 为空字符串删除），避免用 mp_write_body(mode='replace') 覆盖带图排版正文；"
+    "整篇带图排版替换请使用 mp_import_rich_article 并提供准确标题。"
+    "写入操作超时或提示页面重载/切换后，务必先回读草稿再决定是否重试。"
+    "修改验证无误后再显式调用 mp_save_draft，发布留在微信后台界面完成。"
+)
+
+server = FastMCP("wechat-editor", instructions=INSTRUCTIONS, lifespan=preview_lifespan)
 
 
 @server.tool()
@@ -37,7 +45,7 @@ def mp_set_field(field: Literal["title", "author", "summary"], text: str) -> dic
 
 @server.tool()
 def mp_write_body(text: str, mode: Literal["append", "replace"] = "append") -> dict:
-    """写入分段纯文本。append 追加，replace 替换全文。"""
+    """写入分段纯文本。append 追加；replace 会清空原有图片和排版并替换全文（保留图片请改用 mp_replace_passage 或 mp_import_rich_article）。"""
     return command(mode, text)
 
 
@@ -98,7 +106,7 @@ def mp_fit_banner(title: str) -> dict:
 
 @server.tool()
 def mp_replace_passage(old_text: str, new_text: str) -> dict:
-    """局部替换唯一匹配的正文文字，并核对写入结果。"""
+    """局部替换唯一匹配的可见正文文字（new_text 为空字符串时删除该段，保留周边图片和格式），并核对写入结果。"""
     return command("replace_passage", {"oldText": old_text, "newText": new_text})
 
 
@@ -106,6 +114,16 @@ def mp_replace_passage(old_text: str, new_text: str) -> dict:
 def mp_save_draft() -> dict:
     """点击当前编辑页的保存草稿按钮。返回值表示点击已执行。"""
     return command("save")
+
+
+@server.tool()
+def mp_import_rich_article(
+    html_path: str, expected_title: str, images: dict[str, str] | None = None
+) -> dict:
+    """用本地 HTML 替换目标正文。必须提供当前标题。images 将 cid:name 对应到本地 PNG/JPEG，也支持内嵌图片。一篇文档含 article 时仅取其正文。成功后另行保存草稿。"""
+    from .rich_import import import_article
+
+    return import_article(html_path, expected_title, images)
 
 
 if __name__ == "__main__":

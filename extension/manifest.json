@@ -3,7 +3,7 @@
   "name": "公众号草稿编辑助手",
   "version": "0.6.0",
   "description": "点击工具栏图标，连接或断开当前公众号图文编辑页。",
-  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "permissions": ["activeTab", "scripting", "nativeMessaging", "storage"],
   "background": {"service_worker": "worker.js"},
   "action": {"default_title": "连接或断开当前公众号编辑页"}
 }
